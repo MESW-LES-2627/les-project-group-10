@@ -53,10 +53,12 @@ Public read endpoints (no authentication or payment required, `Cache-Control: no
   publishing, inline editing, inline delete confirmation, error recovery without losing drafts, and
   direct links to each post's public page.
 - `/mentors/:mentorId` (`frontend/src/pages/mentors/MentorProfilePage.tsx`) — lists published free
-  posts under **Free posts** with excerpts, reading time, published date and links to the full post.
+  posts under **Free posts** with excerpts, reading time, published date and links to the full post,
+  or displays **No free posts published yet.** when the mentor has no published posts.
 - `/mentors/:mentorId/posts/:postId` (`frontend/src/pages/mentors/MentorPostPage.tsx`) — public
-  reader view accessible without authentication or payment; displays **Post not found** if deleted
-  or unavailable.
+  reader view accessible without authentication or payment; displays the full title, body, mentor
+  attribution (linked to their profile), reading time, and publication/edit dates, or displays
+  **Post not found** if deleted or unavailable.
 
 ## Migration and local checks
 

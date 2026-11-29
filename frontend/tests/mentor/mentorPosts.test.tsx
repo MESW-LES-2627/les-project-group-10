@@ -287,7 +287,7 @@ describe('mentor free posts manager', () => {
 });
 
 describe('public mentor posts reading', () => {
-  it('shows published posts on the mentor public profile and opens the full post without payment', async () => {
+  it('shows published posts on the mentor public profile and opens the full post with attribution and date without payment', async () => {
     const user = userEvent.setup();
     auth = { ...auth, user: null };
     const view = open(`/mentors/${owner.id}`);
@@ -302,16 +302,52 @@ describe('public mentor posts reading', () => {
     );
     expect(screen.getByText('Free educational post')).toBeTruthy();
     expect(screen.getByText(/Use BFS for shortest unweighted paths\./)).toBeTruthy();
+    expect(screen.getByText(/Published 20 Nov 2026/)).toBeTruthy();
+    const authorLink = screen.getByRole('link', { name: owner.username });
+    expect(authorLink.getAttribute('href')).toBe(`/mentors/${owner.id}`);
+    expect(screen.getByText(/Algorithms coach/)).toBeTruthy();
   });
 
-  it('shows Post not found when a deleted or missing public post link is visited', async () => {
+  it('shows the latest published content when a visitor reloads an edited post', async () => {
+    auth = { ...auth, user: null };
+    const firstView = open(`/mentors/${owner.id}/posts/${savedPost.id}`);
+    await screen.findByRole('heading', { name: savedPost.title });
+    firstView.unmount();
+
+    vi.mocked(getPublicMentorPost).mockResolvedValueOnce({
+      ...publicPost,
+      title: 'Edited graph traversal guide',
+      body: 'Updated explanation after mentor edit.',
+      updatedAt: '2026-11-25T09:30:00.000Z',
+    });
+
+    open(`/mentors/${owner.id}/posts/${savedPost.id}`);
+    await screen.findByRole('heading', { name: 'Edited graph traversal guide' });
+    expect(screen.getByText('Updated explanation after mentor edit.')).toBeTruthy();
+    expect(screen.getByText(/Edited 25 Nov 2026/)).toBeTruthy();
+    expect(screen.queryByText(savedPost.title)).toBeNull();
+  });
+
+  it('shows Post not found without exposing removed content when a post is deleted or missing', async () => {
     auth = { ...auth, user: null };
     vi.mocked(getPublicMentorPost).mockResolvedValueOnce(null);
     open(`/mentors/${owner.id}/posts/deleted-id`);
 
     await screen.findByRole('heading', { name: 'Post not found' });
+    expect(screen.getByText(/removed or is no longer available/i)).toBeTruthy();
+    expect(screen.queryByText(savedPost.title)).toBeNull();
+    expect(screen.queryByText(/Use BFS for shortest unweighted paths/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to mentor profile' }).getAttribute('href')).toBe(
       `/mentors/${owner.id}`,
     );
+  });
+
+  it('shows a clear empty state on the mentor profile when no posts are published', async () => {
+    auth = { ...auth, user: null };
+    vi.mocked(getMentorById).mockResolvedValueOnce({ ...mentorWithPost, posts: [] });
+    open(`/mentors/${owner.id}`);
+
+    await screen.findByRole('heading', { name: owner.username });
+    expect(screen.getByText('No free posts published yet.')).toBeTruthy();
   });
 });
