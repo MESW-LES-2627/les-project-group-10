@@ -1,4 +1,5 @@
 import { apiGet } from './client';
+import type { SessionReview } from './reviews';
 
 interface BookingSnapshot {
   id: string;
@@ -28,6 +29,10 @@ export interface BookingHistory {
 
 export interface BookingHistoryDetails extends BookingHistorySummary {
   payments: PaymentAttempt[];
+  /** The student's review of this session, once they have left one. */
+  review: SessionReview | null;
+  /** True when the session is completed, paid, and not reviewed yet. */
+  can_review: boolean;
 }
 
 export interface MentorSession extends BookingSnapshot {

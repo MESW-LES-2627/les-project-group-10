@@ -23,6 +23,7 @@ import { getMentorById } from '@/api/mentors';
 import { useAuth } from '@/auth/useAuth';
 import type { Mentor } from '@/api/mentors';
 import { firstName, readSelection, selectionSearch } from '@/lib/booking';
+import { pluralize } from '@/lib/mentorProfile';
 import clsx from 'clsx';
 
 const SECTIONS = [
@@ -436,7 +437,9 @@ export default function MentorProfilePage() {
                     ))}
                   </span>
                   <p className="font-sans text-sm text-ink-muted">
-                    Based on {mentor.reviewCount} reviews from completed sessions
+                    {mentor.reviewCount === 0
+                      ? 'No reviews yet'
+                      : `Based on ${pluralize(mentor.reviewCount, 'review')} from completed sessions`}
                   </p>
                 </div>
               </div>

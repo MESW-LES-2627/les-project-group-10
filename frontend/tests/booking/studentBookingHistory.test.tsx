@@ -84,7 +84,7 @@ beforeEach(() => {
     paymentBookings: [{ ...futureBooking, latest_payment: expired }],
   });
   vi.mocked(getBookingHistoryDetails).mockResolvedValue({
-    booking: { ...futureBooking, payments: [expired, failed] },
+    booking: { ...futureBooking, payments: [expired, failed], review: null, can_review: false },
   });
 });
 
@@ -136,6 +136,8 @@ describe('student booking history', () => {
         ...futureBooking,
         status: 'confirmed',
         payments: [{ ...expired, status: 'succeeded' }],
+        review: null,
+        can_review: false,
       },
     });
     open('/dashboard/bookings/future-id');

@@ -101,9 +101,9 @@ classDiagram
     sentAt
   }
   class Review {
-    <<planned>>
     rating
     comment
+    createdAt
   }
   class Refund {
     <<planned>>
@@ -151,7 +151,8 @@ What changed since iteration 2:
 - A booking now keeps its own copy of the service title, duration and price. Mentors can edit or switch off a service later, and the booking history still has to show what the student actually paid for.
 - A booking can have more than one payment, and a payment can now be `Expired`. Since the checkout retries story (#24), failed and expired attempts are kept, and a retry adds a new attempt to the same booking. A pending attempt holds the slot for 10 minutes.
 - Students now have learning preferences (study level, budget, subjects they are interested in), from the student profile story (#20). Mentors have the fields from onboarding and profile editing, and must pick between 1 and 4 subjects.
-- `Post`, `Message`, `Review`, `Refund` and `Payout` are marked «planned». They are still part of the domain, as the EventStorming board shows, but nothing in the code uses them yet. The `payment` table does have payout columns, but no code reads or writes them.
+- A booking has at most one `Review`, and only a completed booking with a succeeded payment can be reviewed, from the session reviews story. A `UNIQUE` booking id enforces the limit, also for simultaneous submissions (`012_session_review.sql`).
+- `Post`, `Message`, `Refund` and `Payout` are marked «planned». They are still part of the domain, as the EventStorming board shows, but nothing in the code uses them yet. The `payment` table does have payout columns, but no code reads or writes them.
 
 The earlier version of this diagram (iterations 0 to 2) is on [diagrams.net](https://viewer.diagrams.net/?tags=%7B%7D&lightbox=1&highlight=0000ff&edit=_blank&layers=1&nav=1&title=Domain%20model%20and%20Component%20diagrams&dark=auto#R%3Cmxfile%20pages%3D%222%22%3E%3Cdiagram%20name%3D%22Domain%20model%20diagram%22%20id%3D%22f70IJ6838qOr__fpMa-q%22%3E7Z1dk6I4FIZ%2FjTdbNRaETy%2B77ZndrZqu6tre2Y9LlKjZAeICduv8%2Bg1IFAgtSBJotzM1VSMHgpLz8njykjgTYx7uf4697eYR%2BzCYAM3fT4yHCQC6Y9r4nzxyOEZmrnYMrJPAJ43OgefgByRB2mwX%2BDCtNMwQCrNgWw0uURzDZVaJeUmCXqvNViisvuvWW0Mm8Lz0Qjb6Z%2BBnm2PUtbRz%2FBcYrDf0nXWN7Ik82pgE0o3no9dSyPg8MeYJQtnxVbSfwzAfPDoux35f3th7%2BmAJjLMuHX799sf8j2%2FGQ5TE%2B%2F0%2BDcCj8e8niz0KOXCaHegYpK9BFHox3rpfoTh7JnsMvO2FwTrGr5e4O0xw4AUmWYCH747syNAWR5ebIPS%2Fege0y98kzbzld7p1v0FJ8AMf1gvxLh0H8O4kI0ow7KlWafOc98U78mgCU9zqiX52vRZ69PaVhl%2B9NCOBJQpDb5sGi%2BJE8kjkJesgvkdZhiIS2mQR%2FUirIAznKERJMSDGl%2BIPjh%2BH6sULd2SovqV4FI5BPBBwXxpSkpWfIYpglhxwk01JODOiktezyE7XADmKo4Epydeh2skjIl%2Bfjn3WAX5BpHCFLGxWFpfkU9IKPuesyGGCvkM6ZDE6iqc0iiRE9RPCVfametKttwzi9deizYN9jvxGxs%2FEIYT7rsLiAtsEvg%2FjPO8o8zLvnOQtCuKsGCvrHv%2FFozfX8JBa%2BIPP8bZ%2B3sZ%2F8%2BZJNkcxPhcvKIYBYgW9wjSrioMRQexFcALsMG%2B3wHKw1%2FkrGHlB2Esblvm2NogSDFuSEhwOQOgKEIw2nneLf%2FD31F0CvV5asGeMFvSZVeGE4Va1IY0SbkdKOIoSb1KihwQM420JyMbBTOFAKA4e8fsiYRVDGwlw3SpJF7rGCuOSgBQLKjJYBGidz58ODWXDfguTAMbLfrBoqB0Gg4XeMEdRtOCgxRPC79FHBTpNRVkGrjOt4sK2q8KQiAvQERc6qxfFCzwGQRY2TDGWWMT5eDI7trtFiM86C1D84GX9SOJYlyQknSWGYonYiUi28wutyJmE6Lo9WO1hdoWJoWDSoISbm4ToPK6lYgGrgN%2BDCD6HqB8MesxDzJk0FnR1LnVlXTYpoVBxwyQk9m9v9qGsS8EVA0xegp7T0H4TEImc6Opd6sq8vGIC4sN0mQTbfJ7B7lzBm5x4KMtTLEYeYZrmN90l1RrMxEMeREBX01NXrmcjRPIxYDCR4rG861eKjlluNC3IUJzg4MQ9Qt%2BxdvuVG6AdFDO9vpzClnanlE6yW0nRIBlFCgD8wrRkXM2kbznqjgkKHidTGwAUlnNboJjMweQOT1F3EUwKizsP3N%2BzejlFaIAgBp9ftkvpXpzUxblHH%2FhYF7yxt6oUiezpao8CZY82yesJxj7%2BdE%2FeIWq8t4KPuQqSCPpNu6JtCLPGXV68xMmD%2FXyVmd3KL8uRpSflvorl10lZw5ivM0Maabqar0CZr01C8CK0ayKM3%2FeW7ajzIWW%2FisXEb3C162nDN1Gi1XyVyImu5itQ5utonBjOYQXKYRVeUORnJameYH0TeaQwujqsQDms%2F%2FuKwlAOq%2BiK4iWAr7I4wVgcEjHR1V41lL3aJITcNsuddnY9adR7ZjoqKYiTBX3m4V4WHWiXLOGFg7HfLKWhTDBffeiTdOXvR4GDU7FBaxR74edzNF9Ic5c%2FlYwbLEKUwyEPfQny8zseIqYPQesg39wH2V%2F5rqljkM2%2FaUv8%2BmFf3jicjoEH8djLopt%2Fkw9cbJy7FVu03%2FFEMdDW8NJFZDH6aVZDAkOsq5dqBppyXXTFw%2BIdSg2I9M9HfsoDZ7xYoF6GALP2AHSth6vVS9paD%2Fzi%2BCnOyjudDocYTYFibFjCOooaLSXGsrR0YLVo692o0boBNJLv2qK2ojE%2FwMVs7P%2B%2BCWK6qyTUchmm2xWpgl7gPPYSLFaHEWu6hcsA1xQ%2FYJpnLuYUL9%2B3Jvk6Jj%2BlQcqQCei8zMVgbd087V%2B9BQxpYVsqbkpaaamqFqTSZSuXnzrXJo1jSLp8auMBc%2FXalSv3E6j2R6tVCjMmISIuX2f0HCXHGu%2BKJOnTqZg8XZ2mT6Plyb0dzFJU6mVOnr7h20hZxqQ2NcWAkq4WLomoeIQt3cD0CtmIR%2BSM9%2FJzB0ckHcqPgkhSRY2Zo%2BsR%2BdH4aOq3w8eOZWjdDbxUhuod4VorQzVBdGUnTRtvVK6agPOapXpSXJV3yRqj50hxtTVJIs2mm%2BCqq%2FfhqiUDq%2Bz0HicaJrxk7WePGnV7yTSpYfqWJeVY7uUeciwp0%2BIFi6ngL5srvN4Qf44U%2FFuT5AiEv7Q7DTXXQZv0cB30iRTXgQX4AqHvo%2FBb15hfezVAG8AbOllD3FQwXV46sAv9lHMsOEe81hV%2FjhTB25JEf1ZcDMEH8o2rd4M7l%2BCOI6EGPxVm7%2B5%2BsG2109tmnkitd5LDb0vnZAPVreK3PDTwWmT8Oepx5%2B%2Bj8VvkwrOh%2BN3rvl%2B9Agdi%2BM0602mxAFFbHK7QjTiOG7OWgrpLFx04g1Dc5CUEO%2BVTFBecI16viz9HiuKtSbJFUpxdcPOOqvAqxYElhuINVTgWJkxe8sfdR0K56dQrcgcMYI1YvAu2qBiVuS3veue1r%2FhzdD2Uten0w3F5JpDLDY%2BODVBdG06%2FdXWGIDAbjI5S8uM34y3%2BsHkXbFnsREnVrWIvPZvbIeLOkapbW5MEbpCPtft%2FNugKyDMTRfrH7%2BN5IpMuYqWlqjWIg2DzLvGiClTFqryLnNfl4c%2BRegKkS55EPmg3DozdzsWqlPV0gF2OMQaL66vinNkQJOZdb2UP%2FyzehyMxr7XDnyNlG3TJk8hn8QYjcb9FFVI4PBPNYT67gHchk62ewZN9yTm8lg5%2FjhQau%2BRJ5GN4w6HRdd8LG%2BkPSo293kxzq%2Fe2XLdlrRm7QK3WRU5d6wBOMDisyBS8BeeI1wXiz5GCd5c8iXzW7zK8WRj7XropaK5XyKyVyXz5x3akgJPJzgzUOUcXcJ0OcoQ86XdNmvBmglBWbp7%2FJ%2B6PyM91%2Fvk%2F%3C%2Fdiagram%3E%3Cdiagram%20id%3D%22Pc_xOG8s3eQwtYZtFQck%22%20name%3D%22Component%20diagram%22%3E7Z1bd6M2EIB%2FjR%2B7h7vNozfJbh%2By2zTenj72yCDbagBRIcfJ%2FvrqyiUQYmwCXjt5SGCQBZ5vRpfRiEzsq%2FjpKwHp5hsOYTSxjPBpYl9PLMucGg77wyXPUuK7UylYExSqQoVggX5CJTSUdItCmFUKUowjitKqMMBJAgNakQFC8K5abIWj6l1TsIY1wSIAUV36NwrpRkpnrlHIf4dovdF3Ng11JQa6sBJkGxDiXUlk30zsK4IxlUfx0xWMuPK0XuTnvrxyNX8wAhO6zwfo2qRT%2BnP643pjfvkR%2FmPde9Fvs4ZqlCijz1oJ7NFTfriNo3lAMZnYn3cbROEiBQGX7xh7JtvQOGJnJjt8hIQipsVbsITRHc4QRThh15aYUhyXCswjtOYXKOY1RLz4ZxA8rAneJuEVjvjN2CPYK%2FHDimSU4AdYumKIH3ZlhaKo6RMrnNCm8vJrPoJoq77mgm5DrgUpZw8In0oaUVr9CnEMKXlmRTYl8J6ivCuMxFYiVYk9Mz4ZBpNOPV%2F8lleVX1gGv2q69szx%2BG9bmbAy33V%2B14IwO1CQuwC3PoDnwL8xFbBSY%2FC2rYF42x%2B8c97zMEbJO%2BE2LafVv6cD8Xa68A5wnOJEFHwLOFAcA1YakgbAMQpDXv%2BrmFrA7gtwYnkglnb03xazv%2FcQsE7fMhZ38%2FwaUdeYgFVm8ormaXoQdr%2BO3XSr3F2jFftQbu7ug134HOT1GG8DD0G2EWXNF0wTZjEH4WxuErRhRXDFzTBjD4SS9a04uxb0lOgHL37tqRss1Ncym%2ByEtzAwCZlwcmNNZsbEd7gmWCXsM5bxnQ1TP%2F2b8ctM65Zx85QSmPHzlOBAHB1gLO60bi3WtGot09ZGwvQHshbvnBuJ%2BZZu2P3ZbUWfxBoHSB4Re%2BKeGv58RK%2BZeq0tgOkOw3R6zkz1SO0olu6xLO2hBumzc2b5GeMH1hKL1ld12ez4DjzHYvI1rrvKUfsAiP1zRny1AceSPNpZnYFG3L5xziTv4SOCu7FZuu5ALDuFw341lqyJxVv6ot29h6utGCmPCtgbaJ7kdwp%2F%2FWqAv2OKVv2Me48nOtBcxt8rwMUqQmkG3%2BbYnU6NwkH6Np2avrUonzo6beMWczaMuveKL529uh3DHkbde8V1zl%2Fds4Gse6%2FAyNmr2%2FUGUvdeMYtC3Xm%2FHOFt%2BB7q77BUSBB7lCLCXItMwyc2DkhA1BCWPmRe69aJvlyAMNzWie10mDiUv1fs4hSZfsVYhoevQASTEJCJjg9%2Fg5COy9rtxNrxBhp77RXEOEXWNzFA%2FOulBD%2BikA3Yh6PbsKTkdKLr%2BcN4cp7Ksudk6TlCCVOl%2FTbYpVyHul3mgnxF%2BI8tZdXohZ1M5gOZ7jtPjHFG1wQu%2Frw9rLs1G5ganZaHHXMYjzWNs45w1HyX54q1LQyn615zAmrttGW29skDhbVMQ40jYVjLdqubAd6SALbUNmto4lm9ekEWE7rBa8wazJtC%2Brm69FyyG9bTznmeHjtdRjh4kKIvKNIFupuFWB5WLUdhJhSQNaRt38up2dM80KvBdVMgMAIUPVb1%2BQ7o7D7RWR%2FoBkTn9InOPk90eY9UYheDZAvE8ExErGWiRhGyJiJkPTJbt0%2B2zjuxxSlMKmh50Upiz3Au6tUw5%2Fm2Fbpqqd%2BeC5hrlPHhhJ6JRZivG8sOezz23gf7Tux1jL6BvcCcQUCCzQs7UOuOsTCHrDRmKxsIayl4Ar%2BYyLFxJTu6EvWJhY9MnOWfA49szgeWKEL0%2BcW9UjYBGLk9mfZoU357X6ES%2BJrNJs%2FuA4TWZO1hy7fbgOm4Op59%2BG03v60Pqyp%2Bu8T4QXoc66jzNjoASSB2AWVsACZWIhtdV%2Fn3UmYDSV%2FNP1v2Wz4JjSCF5RrHtCK%2FT09tt6LxPHU2qo51QOXDU%2Ff1VLf76Cp3sEylSgvvJRCEotvNMtazjtspmmafruaeqKv54%2Bq419DQJbja6xMZOWcBoquK871l46HtM3Skv%2FapuY9vjKvjXmM8s%2FN3H71PoZItDIOHF%2F3Uhm%2FUZtWhWIz7IkzHxdxruOcSMPs1zH8lItLIBvkyOxysZGQn1Zn%2FY%2FLtNaTjnz9fnfVe7gX15MzQM7ZiVCnndRGXjEm51yCLcQGU67H5YvdOgJMVIvHpUe4zzKM1cNaUrRrl0lYBOSlUmwRCPmobFW6f0ZdhO%2BLK8FeVELLxDeCVMVnZBHZwuRHhvhHhW72GhS5gFKaTMctgCdQTVEhlQx6hZGSuvcZ5rAvgWh9dL2QQD8rExjFh9hpQao86nAXMPFWwYUq8zcQUKQQUFKMs7cHy4pioe81Nml4m6gXFpLSCnbUtYZfCIarc%2BCvX1kcErD8jKFZDq%2FkJMkQyMuheY2AXECNpA30S62tWn1GvS4iHtBEl4k0JIwPtNcB1AaGP1g656XUJeSSEwACTkZNQrT4jXXki7knx7sZxPBJdwlIHrKB2TdJuVkZl05J8mEb9lHa06A0tTSpTN7jDSKSZ6K3FVtuWl5nTuuVFWqmqsYBSv8n0iJtIa6rdRJDPtXWEMeiNue3sKXyiVd7lNqy8pUq9GXH%2Fzck4QryJEmdGiAgU78gEgXyFGuIbtNiJSqTrvO9JR%2BHKrwbRe6E0ntZ3387sgbY92V3iSgd45bEN22l6qNe6vbQnD22%2Fybt7qDWuh15LG8ldFDJDCmESFEm0KuKzirBIkoV0B6FeWhU7Mg97R2mD79ovX%2BvT7rvusZuP2Wnx0ntJtPjXAfbN%2Fw%3D%3D%3C%2Fdiagram%3E%3C%2Fmxfile%3E).
 
@@ -181,11 +182,11 @@ flowchart LR
     bookingsMod["Bookings and payments<br/>checkout, retry,<br/>Stripe reconciliation"]
     historyMod["Booking history<br/>student history, mentor sessions"]
     adminMod["Admin<br/>student and mentor lists"]
+    reviewsMod["Reviews<br/>session rating and review"]
   end
 
   subgraph planned["Planned"]
     chatMod["Chat"]
-    reviewsMod["Reviews"]
     payoutsMod["Payouts and refunds"]
     notifyMod["Notifications"]
   end
@@ -202,14 +203,15 @@ flowchart LR
   pages --> stripeJs
   stripeJs -- "confirm payment<br/>with client secret" --> stripeApi
   apiClient -- "HTTPS JSON,<br/>HttpOnly session cookie" --> middleware
-  middleware --> authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod
+  middleware --> authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod & reviewsMod
   bookingsMod -- "create, read, cancel<br/>PaymentIntents" --> stripeApi
-  authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod --> db
-  bookingsMod -.-> chatMod & reviewsMod & payoutsMod
+  authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod & reviewsMod --> db
+  mentorsMod & historyMod -- "rating summary,<br/>review status" --> reviewsMod
+  bookingsMod -.-> chatMod & payoutsMod
   payoutsMod -.-> notifyMod
 
   classDef plannedStyle stroke-dasharray: 5 5
-  class chatMod,reviewsMod,payoutsMod,notifyMod plannedStyle
+  class chatMod,payoutsMod,notifyMod plannedStyle
 ```
 
 How a booking is paid: the browser asks the backend to start a checkout. The backend creates a `pending_payment` booking and a payment attempt, creates a Stripe PaymentIntent, and returns its client secret. The browser confirms the payment directly with Stripe through Stripe.js, then asks the backend for the result. There are no webhooks: the backend reconciles pending attempts with Stripe inside the requests that read them, because serverless functions do not keep running between requests (`synchronizeStripePayments` in [`payments.ts`](../backend/src/modules/bookings/payments.ts)).

@@ -1,5 +1,6 @@
 import { apiGet, apiPost, apiPut, ApiError } from './client';
 import { getInitials, tagsFromSkills, mentorBioExcerpt } from '@/lib/mentorProfile';
+import { formatReviewDate } from '@/lib/review';
 import type { AvatarTone, TagTone } from '@/components/ui';
 
 export interface MentorService {
@@ -78,7 +79,7 @@ export async function getMentors(): Promise<Mentor[]> {
 }
 
 /** What `GET /api/mentors/:id` returns. */
-interface MentorProfileResponse {
+export interface MentorProfileResponse {
   id: string;
   username: string;
   headline: string;
@@ -96,12 +97,22 @@ interface MentorProfileResponse {
     durationMinutes: number;
     availability: MentorAvailability[];
   }[];
+  /** Average of the review ratings, rounded to one decimal; 0 without reviews. */
+  rating?: number;
+  reviewCount?: number;
+  reviews?: {
+    id: string;
+    rating: number;
+    comment: string;
+    authorName: string;
+    createdAt: string;
+  }[];
 }
 
 /**
  * Fills the page's display model; editorial profile content is not persisted yet.
  */
-function toMentor(profile: MentorProfileResponse): Mentor {
+export function toMentor(profile: MentorProfileResponse): Mentor {
   return {
     id: profile.id,
     initials: getInitials(profile.username),
@@ -110,8 +121,9 @@ function toMentor(profile: MentorProfileResponse): Mentor {
     verified: false,
     headline: profile.headline,
     role: profile.headline,
-    rating: 0,
-    reviewCount: 0,
+    // Older backends (during a deploy) send no review fields yet.
+    rating: profile.rating ?? 0,
+    reviewCount: profile.reviewCount ?? 0,
     sessionCount: 0,
     location: profile.location,
     languages: profile.languages.join(', '),
@@ -132,7 +144,14 @@ function toMentor(profile: MentorProfileResponse): Mentor {
       availability: service.availability,
     })),
     posts: [],
-    reviews: [],
+    reviews: (profile.reviews ?? []).map((review) => ({
+      id: review.id,
+      authorInitials: getInitials(review.authorName),
+      authorName: review.authorName,
+      date: formatReviewDate(review.createdAt),
+      rating: review.rating,
+      comment: review.comment,
+    })),
   };
 }
 
