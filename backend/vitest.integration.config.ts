@@ -17,5 +17,12 @@ export default defineConfig({
       JWT_SECRET: 'profile-integration-secret-used-only-in-tests-32chars',
       STRIPE_SECRET_KEY: 'sk_test_profile_integration',
     },
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov', 'json-summary'],
+      reportsDirectory: './coverage/integration',
+      include: ['src/**/*.ts'],
+      exclude: ['src/db/migrate.ts', 'src/db/seed.ts', 'src/server.ts', 'src/**/*.d.ts'],
+    },
   },
 });
