@@ -241,7 +241,12 @@ describe('session reviews', () => {
     const second = await newBooking(rui, mentor);
     const elsewhere = await newBooking(ana, otherMentor);
 
-    expect(await publicMentor(mentor)).toMatchObject({ rating: 0, reviewCount: 0, reviews: [] });
+    expect(await publicMentor(mentor)).toMatchObject({
+      rating: null,
+      averageRating: null,
+      reviewCount: 0,
+      reviews: [],
+    });
 
     await postReview(ana, { bookingId: first, rating: 5, comment: 'Excellent' });
     await postReview(rui, { bookingId: second, rating: 4, comment: 'Helpful' });
@@ -250,7 +255,7 @@ describe('session reviews', () => {
     await postReview(ana, { bookingId: elsewhere, rating: 1, comment: 'Not for this mentor' });
 
     const profile = await publicMentor(mentor);
-    expect(profile).toMatchObject({ rating: 4.5, reviewCount: 2 });
+    expect(profile).toMatchObject({ rating: 4.5, averageRating: 4.5, reviewCount: 2 });
     expect(profile.reviews).toEqual([
       expect.objectContaining({ rating: 4, comment: 'Helpful', authorName: 'Rui Student' }),
       expect.objectContaining({ rating: 5, comment: 'Excellent', authorName: 'Ana Student' }),

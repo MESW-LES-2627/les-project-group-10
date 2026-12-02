@@ -7,6 +7,7 @@ import type { MentorFiltersState } from '@/components/mentors/MentorFilters';
 import { MentorSearchResultCard } from '@/components/mentors/MentorSearchResultCard';
 import { getMentors } from '@/api/mentors';
 import type { Mentor } from '@/api/mentors';
+import { meetsMinimumRating } from '@/lib/mentorRating';
 import { matchesMentorSearch } from '@/lib/mentorSearch';
 
 const LANGUAGE_CODES: Record<string, string> = {
@@ -60,7 +61,7 @@ export function MentorDirectory() {
 
       const matchesPrice = lowestPrice >= filters.priceMin && lowestPrice <= filters.priceMax;
 
-      const matchesRating = mentor.rating >= filters.minRating;
+      const matchesRating = meetsMinimumRating(mentor, filters.minRating);
 
       const matchesLanguages =
         filters.languages.length === 0 ||

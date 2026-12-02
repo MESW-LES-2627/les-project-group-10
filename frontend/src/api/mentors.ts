@@ -54,7 +54,10 @@ export interface Mentor {
   verified: boolean;
   headline: string;
   role: string;
-  rating: number;
+  /** Average rounded to one decimal place; null while the mentor has no reviews. */
+  rating: number | null;
+  /** Unrounded average, used by the minimum-rating filter; null without reviews. */
+  averageRating: number | null;
   reviewCount: number;
   sessionCount: number;
   location: string;
@@ -97,8 +100,10 @@ export interface MentorProfileResponse {
     durationMinutes: number;
     availability: MentorAvailability[];
   }[];
-  /** Average of the review ratings, rounded to one decimal; 0 without reviews. */
-  rating?: number;
+  /** Average of the review ratings, rounded to one decimal; null without reviews. */
+  rating?: number | null;
+  /** The same average, unrounded; null without reviews. */
+  averageRating?: number | null;
   reviewCount?: number;
   reviews?: {
     id: string;
@@ -113,6 +118,9 @@ export interface MentorProfileResponse {
  * Fills the page's display model; editorial profile content is not persisted yet.
  */
 export function toMentor(profile: MentorProfileResponse): Mentor {
+  // Older backends (during a deploy) send no review fields, or a rating of 0 without reviews.
+  const reviewCount = profile.reviewCount ?? 0;
+  const rating = reviewCount > 0 ? (profile.rating ?? null) : null;
   return {
     id: profile.id,
     initials: getInitials(profile.username),
@@ -121,9 +129,9 @@ export function toMentor(profile: MentorProfileResponse): Mentor {
     verified: false,
     headline: profile.headline,
     role: profile.headline,
-    // Older backends (during a deploy) send no review fields yet.
-    rating: profile.rating ?? 0,
-    reviewCount: profile.reviewCount ?? 0,
+    rating,
+    averageRating: rating === null ? null : (profile.averageRating ?? rating),
+    reviewCount,
     sessionCount: 0,
     location: profile.location,
     languages: profile.languages.join(', '),

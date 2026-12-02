@@ -63,7 +63,10 @@ export async function createReview(
 }
 
 export interface MentorReviewSummary {
-  rating: number;
+  /** Average rounded to one decimal place; null while the mentor has no reviews. */
+  rating: number | null;
+  /** The unrounded average, used by the minimum-rating filter; null without reviews. */
+  averageRating: number | null;
   reviewCount: number;
   reviews: {
     id: string;
@@ -75,7 +78,23 @@ export interface MentorReviewSummary {
 }
 
 // Reviews left on bookings of this mentor's services, newest first, with the average.
+// PostgreSQL averages and rounds the ratings as exact decimals (halves round up), so the
+// rounded value is the same everywhere it is shown.
 export async function findMentorReviews(mentorId: string): Promise<MentorReviewSummary> {
+  const summary = await pool.query<{
+    review_count: number;
+    average_rating: number | null;
+    rating: number | null;
+  }>(
+    `SELECT count(*)::int AS review_count,
+            avg(r.rating)::float8 AS average_rating,
+            round(avg(r.rating), 1)::float8 AS rating
+       FROM review r
+       JOIN booking b ON b.id = r.booking_id
+       JOIN service s ON s.id = b.service_id
+      WHERE s.mentor_id = $1`,
+    [mentorId],
+  );
   const { rows } = await pool.query<{
     id: string;
     rating: number;
@@ -92,10 +111,11 @@ export async function findMentorReviews(mentorId: string): Promise<MentorReviewS
       ORDER BY r.created_at DESC, r.id DESC`,
     [mentorId],
   );
-  const total = rows.reduce((sum, row) => sum + row.rating, 0);
+  const { review_count, average_rating, rating } = summary.rows[0];
   return {
-    rating: rows.length ? Math.round((total / rows.length) * 10) / 10 : 0,
-    reviewCount: rows.length,
+    rating,
+    averageRating: average_rating,
+    reviewCount: review_count,
     reviews: rows.map((row) => ({
       id: row.id,
       rating: row.rating,
