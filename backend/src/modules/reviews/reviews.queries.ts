@@ -78,31 +78,22 @@ export interface MentorReviewSummary {
 }
 
 // Reviews left on bookings of this mentor's services, newest first, with the average.
-// PostgreSQL averages and rounds the ratings as exact decimals (halves round up), so the
-// rounded value is the same everywhere it is shown.
+// One query returns the reviews and the summary, so a review saved at the same moment is
+// either in both or in neither. PostgreSQL averages and rounds the ratings as exact
+// decimals (halves round up), so the rounded value is the same everywhere it is shown.
 export async function findMentorReviews(mentorId: string): Promise<MentorReviewSummary> {
-  const summary = await pool.query<{
-    review_count: number;
-    average_rating: number | null;
-    rating: number | null;
-  }>(
-    `SELECT count(*)::int AS review_count,
-            avg(r.rating)::float8 AS average_rating,
-            round(avg(r.rating), 1)::float8 AS rating
-       FROM review r
-       JOIN booking b ON b.id = r.booking_id
-       JOIN service s ON s.id = b.service_id
-      WHERE s.mentor_id = $1`,
-    [mentorId],
-  );
   const { rows } = await pool.query<{
     id: string;
     rating: number;
     comment: string;
     author_name: string;
     created_at: Date;
+    average_rating: number;
+    rounded_rating: number;
   }>(
-    `SELECT r.id, r.rating, r.comment, u.username AS author_name, r.created_at
+    `SELECT r.id, r.rating, r.comment, u.username AS author_name, r.created_at,
+            avg(r.rating) OVER ()::float8 AS average_rating,
+            round(avg(r.rating) OVER (), 1)::float8 AS rounded_rating
        FROM review r
        JOIN booking b ON b.id = r.booking_id
        JOIN service s ON s.id = b.service_id
@@ -111,11 +102,11 @@ export async function findMentorReviews(mentorId: string): Promise<MentorReviewS
       ORDER BY r.created_at DESC, r.id DESC`,
     [mentorId],
   );
-  const { review_count, average_rating, rating } = summary.rows[0];
+  // Every row carries the same summary; without rows the mentor is unrated.
   return {
-    rating,
-    averageRating: average_rating,
-    reviewCount: review_count,
+    rating: rows[0]?.rounded_rating ?? null,
+    averageRating: rows[0]?.average_rating ?? null,
+    reviewCount: rows.length,
     reviews: rows.map((row) => ({
       id: row.id,
       rating: row.rating,

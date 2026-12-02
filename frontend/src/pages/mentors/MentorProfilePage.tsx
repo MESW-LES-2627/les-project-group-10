@@ -470,7 +470,11 @@ export default function MentorProfilePage() {
                       <p className="font-sans text-sm font-semibold text-ink">
                         {review.authorName}
                       </p>
-                      <span className="flex gap-0.5">
+                      <span
+                        role="img"
+                        aria-label={`${review.rating} out of 5 stars`}
+                        className="flex gap-0.5"
+                      >
                         {Array.from({ length: 5 }, (_, index) => (
                           <Star
                             key={index}

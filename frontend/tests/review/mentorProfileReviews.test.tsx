@@ -83,6 +83,9 @@ describe('mentor profile reviews', () => {
     expect(section.getByText('4.5')).toBeInTheDocument();
     expect(section.getByRole('img', { name: 'Rated 4.5 out of 5' })).toBeInTheDocument();
     expect(section.getByText('Thu, 2 Jul 2026')).toBeInTheDocument();
+    // Each review's stars are announced to screen readers too.
+    expect(section.getByRole('img', { name: '4 out of 5 stars' })).toBeInTheDocument();
+    expect(section.getByRole('img', { name: '5 out of 5 stars' })).toBeInTheDocument();
     expect(section.getByText('Rui Costa')).toBeInTheDocument();
     expect(section.getByText('Helpful')).toBeInTheDocument();
     expect(section.getByText('Ana Silva')).toBeInTheDocument();
