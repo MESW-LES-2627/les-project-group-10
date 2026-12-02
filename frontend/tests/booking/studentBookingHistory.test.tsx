@@ -180,3 +180,32 @@ it.each([
     else expect(link).not.toBeInTheDocument();
   },
 );
+
+it('opens the paid booking and its joining details from an upcoming session', async () => {
+  const booking = { ...futureBooking, status: 'confirmed' } as const;
+  const meetingUrl = 'https://example.com/room';
+  vi.mocked(getUpcomingBookings).mockResolvedValue({
+    bookings: [
+      {
+        ...booking,
+        payment_status: 'succeeded',
+        amount_cents: 3150,
+        service_id: 'service-id',
+        mentor_id: 'mentor-id',
+        mentor_headline: 'Database tutor',
+      },
+    ],
+  });
+  vi.mocked(getBookingHistoryDetails).mockResolvedValue({
+    booking: {
+      ...booking,
+      payments: [{ ...expired, status: 'succeeded' }],
+      joining_details: { instructions: 'Bring your SQL exercise.', meeting_url: meetingUrl },
+    },
+  });
+  open();
+  await userEvent.click(await screen.findByRole('link', { name: 'Details', exact: true }));
+  expect(getBookingHistoryDetails).toHaveBeenCalledWith(booking.id);
+  expect(await screen.findByText('Bring your SQL exercise.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Join session' })).toHaveAttribute('href', meetingUrl);
+});

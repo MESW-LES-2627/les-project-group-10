@@ -2,7 +2,7 @@
 
 ## Dashboard
 
-Mentors open a confirmed, paid session from **Mentor sessions** and save joining instructions, a meeting link, or both. The booked student opens **Booking details** from their dashboard to read the instructions and follow the link. If the mentor has yet to add details, the paid student sees an empty state. Reloading shows the most recently saved values.
+Mentors open a confirmed, paid session from **Mentor sessions** and save joining instructions, a meeting link, or both. The booked student opens **Details** under **Upcoming sessions** on their dashboard to read the instructions and follow the link. If the mentor has yet to add details, the paid student sees an empty state. Reloading shows the most recently saved values.
 
 ## API
 
