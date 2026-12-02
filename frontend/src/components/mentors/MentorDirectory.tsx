@@ -7,21 +7,13 @@ import type { MentorFiltersState } from '@/components/mentors/MentorFilters';
 import { MentorSearchResultCard } from '@/components/mentors/MentorSearchResultCard';
 import { getMentors } from '@/api/mentors';
 import type { Mentor } from '@/api/mentors';
-import { matchesMentorSearch } from '@/lib/mentorSearch';
+import {
+  DEFAULT_MENTOR_FILTERS,
+  MENTOR_PRICE_FILTER_MAX,
+  matchesMentorFilters,
+} from '@/lib/mentorSearch';
 
-const LANGUAGE_CODES: Record<string, string> = {
-  Portuguese: 'PT',
-  English: 'EN',
-  Spanish: 'ES',
-};
-
-const DEFAULT_FILTERS: MentorFiltersState = {
-  subjects: [],
-  priceMin: 10,
-  priceMax: 50,
-  minRating: 0,
-  languages: [],
-};
+const BASE_LANGUAGES = ['Portuguese', 'English', 'Spanish'];
 
 /**
  * Search, filters, and mentor cards shared by the public mentors page
@@ -30,7 +22,7 @@ const DEFAULT_FILTERS: MentorFiltersState = {
 export function MentorDirectory() {
   const [mentors, setMentors] = useState<Mentor[]>([]);
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<MentorFiltersState>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<MentorFiltersState>(DEFAULT_MENTOR_FILTERS);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,28 +38,15 @@ export function MentorDirectory() {
     () => Array.from(new Set(mentors.flatMap((mentor) => mentor.subjects))).sort(),
     [mentors],
   );
-  const languageOptions = Object.keys(LANGUAGE_CODES);
+  const languageOptions = useMemo(() => {
+    const fromMentors = mentors
+      .flatMap((mentor) => mentor.languages.split(',').map((item) => item.trim()))
+      .filter(Boolean);
+    return Array.from(new Set([...BASE_LANGUAGES, ...fromMentors]));
+  }, [mentors]);
 
   const results = useMemo(() => {
-    return mentors.filter((mentor) => {
-      const lowestPrice = Math.min(...mentor.services.map((service) => service.price));
-
-      const matchesQuery = matchesMentorSearch(mentor, query);
-
-      const matchesSubjects =
-        filters.subjects.length === 0 ||
-        mentor.subjects.some((subject) => filters.subjects.includes(subject));
-
-      const matchesPrice = lowestPrice >= filters.priceMin && lowestPrice <= filters.priceMax;
-
-      const matchesRating = mentor.rating >= filters.minRating;
-
-      const matchesLanguages =
-        filters.languages.length === 0 ||
-        filters.languages.some((language) => mentor.languages.includes(LANGUAGE_CODES[language]!));
-
-      return matchesQuery && matchesSubjects && matchesPrice && matchesRating && matchesLanguages;
-    });
+    return mentors.filter((mentor) => matchesMentorFilters(mentor, query, filters));
   }, [mentors, query, filters]);
 
   const activeFilterChips = [
@@ -76,17 +55,20 @@ export function MentorDirectory() {
       label: subject,
       clear: () => toggleSubject(subject),
     })),
-    ...(filters.priceMin !== DEFAULT_FILTERS.priceMin ||
-    filters.priceMax !== DEFAULT_FILTERS.priceMax
+    ...(filters.priceMin !== DEFAULT_MENTOR_FILTERS.priceMin ||
+    filters.priceMax !== DEFAULT_MENTOR_FILTERS.priceMax
       ? [
           {
             key: 'price',
-            label: `€${filters.priceMin} – €${filters.priceMax}`,
+            label:
+              filters.priceMax >= MENTOR_PRICE_FILTER_MAX
+                ? `€${filters.priceMin} – €${filters.priceMax}+`
+                : `€${filters.priceMin} – €${filters.priceMax}`,
             clear: () =>
               setFilters((current) => ({
                 ...current,
-                priceMin: DEFAULT_FILTERS.priceMin,
-                priceMax: DEFAULT_FILTERS.priceMax,
+                priceMin: DEFAULT_MENTOR_FILTERS.priceMin,
+                priceMax: DEFAULT_MENTOR_FILTERS.priceMax,
               })),
           },
         ]
@@ -158,7 +140,7 @@ export function MentorDirectory() {
           languageOptions={languageOptions}
           state={filters}
           onChange={setFilters}
-          onReset={() => setFilters(DEFAULT_FILTERS)}
+          onReset={() => setFilters(DEFAULT_MENTOR_FILTERS)}
         />
 
         <div className="flex min-w-0 flex-1 flex-col gap-5">
@@ -181,7 +163,7 @@ export function MentorDirectory() {
               ))}
               <button
                 type="button"
-                onClick={() => setFilters(DEFAULT_FILTERS)}
+                onClick={() => setFilters(DEFAULT_MENTOR_FILTERS)}
                 className="font-sans text-sm font-medium text-secondary"
               >
                 Clear all

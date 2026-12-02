@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { Avatar, Tag, buttonVariants } from '@/components/ui';
 import type { Mentor } from '@/api/mentors';
 import { gatePath } from '@/lib/auth';
+import { lowestServicePrice } from '@/lib/mentorSearch';
 
 /**
  * Large mentor card used in search results: biography excerpt, tags, and a
  * booking column with the lowest price and next available slot.
  */
 export function MentorSearchResultCard({ mentor }: { mentor: Mentor }) {
-  const lowestPrice = Math.min(...mentor.services.map((service) => service.price));
+  const lowestPrice = lowestServicePrice(mentor);
   const primaryDuration = mentor.services[0]?.duration ?? '';
 
   return (
@@ -47,12 +48,16 @@ export function MentorSearchResultCard({ mentor }: { mentor: Mentor }) {
       <div className="flex w-full shrink-0 flex-col gap-3 border-t border-line pt-5 lg:w-50 lg:border-t-0 lg:pt-0">
         <div className="flex flex-wrap items-end justify-between gap-3 lg:flex-col lg:items-start">
           <div>
-            <p className="font-sans text-xs font-medium text-ink-muted">From</p>
+            <p className="font-sans text-xs font-medium text-ink-muted">
+              {lowestPrice === null ? 'Services' : 'From'}
+            </p>
             <p className="flex flex-wrap items-baseline gap-1.5">
               <span className="font-display text-[28px] font-bold tracking-tight text-ink sm:text-[32px]">
-                €{lowestPrice}
+                {lowestPrice === null ? 'None active' : `€${lowestPrice}`}
               </span>
-              <span className="font-sans text-sm text-ink-muted">/ {primaryDuration}</span>
+              {lowestPrice !== null && primaryDuration && (
+                <span className="font-sans text-sm text-ink-muted">/ {primaryDuration}</span>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
