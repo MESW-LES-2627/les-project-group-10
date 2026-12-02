@@ -204,7 +204,7 @@ it('opens the paid booking and its joining details from an upcoming session', as
     },
   });
   open();
-  await userEvent.click(await screen.findByRole('link', { name: 'Details', exact: true }));
+  await userEvent.click(await screen.findByRole('link', { name: 'Details' }));
   expect(getBookingHistoryDetails).toHaveBeenCalledWith(booking.id);
   expect(await screen.findByText('Bring your SQL exercise.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Join session' })).toHaveAttribute('href', meetingUrl);
