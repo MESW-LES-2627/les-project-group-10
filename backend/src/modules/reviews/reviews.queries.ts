@@ -63,7 +63,10 @@ export async function createReview(
 }
 
 export interface MentorReviewSummary {
-  rating: number;
+  /** Average rounded to one decimal place; null while the mentor has no reviews. */
+  rating: number | null;
+  /** The unrounded average, used by the minimum-rating filter; null without reviews. */
+  averageRating: number | null;
   reviewCount: number;
   reviews: {
     id: string;
@@ -75,6 +78,9 @@ export interface MentorReviewSummary {
 }
 
 // Reviews left on bookings of this mentor's services, newest first, with the average.
+// One query returns the reviews and the summary, so a review saved at the same moment is
+// either in both or in neither. PostgreSQL averages and rounds the ratings as exact
+// decimals (halves round up), so the rounded value is the same everywhere it is shown.
 export async function findMentorReviews(mentorId: string): Promise<MentorReviewSummary> {
   const { rows } = await pool.query<{
     id: string;
@@ -82,8 +88,12 @@ export async function findMentorReviews(mentorId: string): Promise<MentorReviewS
     comment: string;
     author_name: string;
     created_at: Date;
+    average_rating: number;
+    rounded_rating: number;
   }>(
-    `SELECT r.id, r.rating, r.comment, u.username AS author_name, r.created_at
+    `SELECT r.id, r.rating, r.comment, u.username AS author_name, r.created_at,
+            avg(r.rating) OVER ()::float8 AS average_rating,
+            round(avg(r.rating) OVER (), 1)::float8 AS rounded_rating
        FROM review r
        JOIN booking b ON b.id = r.booking_id
        JOIN service s ON s.id = b.service_id
@@ -92,9 +102,10 @@ export async function findMentorReviews(mentorId: string): Promise<MentorReviewS
       ORDER BY r.created_at DESC, r.id DESC`,
     [mentorId],
   );
-  const total = rows.reduce((sum, row) => sum + row.rating, 0);
+  // Every row carries the same summary; without rows the mentor is unrated.
   return {
-    rating: rows.length ? Math.round((total / rows.length) * 10) / 10 : 0,
+    rating: rows[0]?.rounded_rating ?? null,
+    averageRating: rows[0]?.average_rating ?? null,
     reviewCount: rows.length,
     reviews: rows.map((row) => ({
       id: row.id,

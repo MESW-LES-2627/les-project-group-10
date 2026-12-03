@@ -141,7 +141,7 @@ export async function findPublicMentor(id: string) {
     slotsByServiceAndDate.set(slot.service_id, byDate);
   }
 
-  const { rating, reviewCount, reviews } = await findMentorReviews(id);
+  const { rating, averageRating, reviewCount, reviews } = await findMentorReviews(id);
 
   return {
     id: mentor.id,
@@ -165,6 +165,7 @@ export async function findPublicMentor(id: string) {
       })),
     })),
     rating,
+    averageRating,
     reviewCount,
     reviews,
   };
