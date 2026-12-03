@@ -19,7 +19,8 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
     verified: false,
     headline: 'Staff Software Engineer',
     role: 'Staff Software Engineer',
-    rating: 0,
+    rating: null,
+    averageRating: null,
     reviewCount: 0,
     sessionCount: 0,
     location: 'Porto, Portugal',
@@ -53,9 +54,7 @@ describe('MentorDirectory', () => {
     vi.resetAllMocks();
   });
 
-  it(
-    'shows newly registered mentors even when their service fee is below €10 or above €50',
-    async () => {
+  it('shows newly registered mentors even when their service fee is below €10 or above €50', async () => {
     vi.mocked(getMentors).mockResolvedValue([
       buildMentor(),
       buildMentor({

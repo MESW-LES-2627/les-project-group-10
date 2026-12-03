@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getMentorSession, getMentorSessions } from '@/api/bookingHistory';
+import { getMentorSession, getMentorSessions, saveJoiningDetails } from '@/api/bookingHistory';
 import type { MentorSession } from '@/api/bookingHistory';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/useAuth';
@@ -10,7 +10,11 @@ import { formatSessionPaymentStatus } from '@/lib/bookingHistory';
 import MentorSessionDetailsPage from '@/pages/dashboard/MentorSessionDetailsPage';
 import MentorSessionsPage from '@/pages/dashboard/MentorSessionsPage';
 
-vi.mock('@/api/bookingHistory', () => ({ getMentorSession: vi.fn(), getMentorSessions: vi.fn() }));
+vi.mock('@/api/bookingHistory', () => ({
+  getMentorSession: vi.fn(),
+  getMentorSessions: vi.fn(),
+  saveJoiningDetails: vi.fn(),
+}));
 vi.mock('@/auth/useAuth', () => ({ useAuth: vi.fn() }));
 
 const future: MentorSession = {
@@ -69,7 +73,7 @@ beforeEach(() => {
     logout: vi.fn(),
   });
   vi.mocked(getMentorSessions).mockResolvedValue({ upcoming: [future, cancelled], past: [past] });
-  vi.mocked(getMentorSession).mockResolvedValue({ session: future });
+  vi.mocked(getMentorSession).mockResolvedValue({ session: { ...future, joining_details: null } });
 });
 
 describe('mentor session history', () => {
@@ -136,5 +140,28 @@ describe('mentor session payment status', () => {
     ['expired', 'Expired'],
   ] as const)('labels %s as %s', (status, label) => {
     expect(formatSessionPaymentStatus(status)).toBe(label);
+  });
+});
+
+it('keeps unsaved instructions after an error and shows success after retrying', async () => {
+  vi.mocked(getMentorSession).mockResolvedValue({
+    session: { ...future, joining_details: { instructions: 'Room 1', meeting_url: null } },
+  });
+  vi.mocked(saveJoiningDetails)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ joining_details: { instructions: 'Room 2', meeting_url: null } });
+  open(`${basePath}/${future.id}`);
+  const field = await screen.findByLabelText('Joining instructions');
+  expect(field).toHaveValue('Room 1');
+  await userEvent.clear(field);
+  await userEvent.type(field, 'Room 2');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
+  expect(field).toHaveValue('Room 2');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Joining details saved.')).toBeInTheDocument();
+  expect(saveJoiningDetails).toHaveBeenLastCalledWith(future.id, {
+    instructions: 'Room 2',
+    meeting_url: null,
   });
 });

@@ -8,7 +8,7 @@ A row links to `/dashboard/mentor-sessions/:bookingId`. The detail page shows th
 
 ## API
 
-The dashboard calls the [booking history client](../../frontend/src/api/bookingHistory.ts). The [Express routes](../../backend/src/modules/bookings/bookingHistory.routes.ts) provide two read-only endpoints.
+The dashboard calls the [booking history client](../../frontend/src/api/bookingHistory.ts). The [Express routes](../../backend/src/modules/bookings/bookingHistory.routes.ts) provide these read endpoints.
 
 | Endpoint                                       | Response                                                        |
 | ---------------------------------------------- | --------------------------------------------------------------- |

@@ -1,4 +1,5 @@
 import type { Mentor } from '@/api/mentors';
+import { meetsMinimumRating } from './mentorRating';
 
 export const MENTOR_PRICE_FILTER_MIN = 0;
 export const MENTOR_PRICE_FILTER_MAX = 50;
@@ -69,7 +70,7 @@ export function matchesMentorFilters(
       ? atDefaultMin && atOpenMax
       : lowestPrice >= filters.priceMin && (atOpenMax || lowestPrice <= filters.priceMax);
 
-  const matchesRating = mentor.rating >= filters.minRating;
+  const matchesRating = meetsMinimumRating(mentor, filters.minRating);
 
   const normalizedMentorLanguages = normalize(mentor.languages);
   const matchesLanguages =

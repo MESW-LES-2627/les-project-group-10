@@ -7,6 +7,7 @@ import {
   MENTOR_PRICE_FILTER_STEP,
 } from '@/lib/mentorSearch';
 import type { MentorFiltersState } from '@/lib/mentorSearch';
+import { MIN_RATING_OPTIONS } from '@/lib/mentorRating';
 
 export type { MentorFiltersState };
 
@@ -17,12 +18,6 @@ export interface MentorFiltersProps {
   onChange: (state: MentorFiltersState) => void;
   onReset: () => void;
 }
-
-const RATING_OPTIONS = [
-  { label: 'Any', value: 0 },
-  { label: '4.5+', value: 4.5 },
-  { label: '4.8+', value: 4.8 },
-];
 
 /**
  * Sidebar filter panel for the mentor search results: subject,
@@ -112,7 +107,7 @@ export function MentorFilters({
       <div className="flex w-full flex-col gap-3">
         <p className="font-sans text-base font-semibold text-ink">Minimum rating</p>
         <div className="flex flex-wrap gap-2">
-          {RATING_OPTIONS.map((option) => (
+          {MIN_RATING_OPTIONS.map((option) => (
             <Chip
               key={option.label}
               label={option.label}

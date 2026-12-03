@@ -57,6 +57,9 @@ jobs:
 
       - name: Build deployment bundle
         run: npm run deploy:build
+        env:
+          VITE_PUSHER_KEY: ${{ vars.VITE_PUSHER_KEY }}
+          VITE_PUSHER_CLUSTER: ${{ vars.VITE_PUSHER_CLUSTER }}
 
       - name: Test deployment publishing
         run: node --test scripts/tests/*.test.mjs
