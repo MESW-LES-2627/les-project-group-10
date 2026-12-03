@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { Avatar } from '@/components/ui';
+import { BookingNotifications } from '@/components/dashboard/BookingNotifications';
 import { DashboardSidebar } from '@/components/dashboard/DashboardSidebar';
 import { useAuth } from '@/auth/useAuth';
 import { getInitials } from '@/lib/mentorProfile';
@@ -51,13 +52,7 @@ export function DashboardLayout({ title, children }: DashboardLayoutProps) {
           </button>
           <p className="hidden font-sans text-sm font-medium text-ink-muted lg:block">{title}</p>
           <div className="ml-auto flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="flex size-10 items-center justify-center text-ink"
-            >
-              <Bell className="size-5" />
-            </button>
+            {user?.isMentor && <BookingNotifications key={user.id} mentorId={user.id} />}
             <Link
               to={profilePath}
               aria-label="Your profile"
