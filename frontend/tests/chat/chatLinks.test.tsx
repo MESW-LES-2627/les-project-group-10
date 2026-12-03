@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBookingHistoryDetails, getMentorSession } from '@/api/bookingHistory';
-import type { BookingHistoryDetails, MentorSession } from '@/api/bookingHistory';
+import type { BookingHistoryDetails } from '@/api/bookingHistory';
 import { useAuth } from '@/auth/useAuth';
 import MentorSessionDetailsPage from '@/pages/dashboard/MentorSessionDetailsPage';
 import StudentBookingDetailsPage from '@/pages/dashboard/StudentBookingDetailsPage';
@@ -10,6 +10,7 @@ import StudentBookingDetailsPage from '@/pages/dashboard/StudentBookingDetailsPa
 vi.mock('@/api/bookingHistory', () => ({
   getBookingHistoryDetails: vi.fn(),
   getMentorSession: vi.fn(),
+  saveJoiningDetails: vi.fn(),
 }));
 vi.mock('@/auth/useAuth', () => ({ useAuth: vi.fn() }));
 
@@ -21,6 +22,12 @@ const student: BookingHistoryDetails = {
   duration_minutes: 60,
   service_price_cents: 3000,
   mentor_name: 'Mentor da Silva',
+  joining_details: {
+    instructions: 'Bring your notes.',
+    meeting_url: 'https://example.com/session',
+  },
+  review: null,
+  can_review: false,
   payments: [
     {
       id: 'p1',
@@ -32,7 +39,7 @@ const student: BookingHistoryDetails = {
   ],
 };
 
-const mentor: MentorSession = {
+const mentor: Awaited<ReturnType<typeof getMentorSession>>['session'] = {
   id: 'booking-1',
   status: 'confirmed',
   scheduled_at: '2030-07-01T14:00:00Z',
@@ -40,6 +47,7 @@ const mentor: MentorSession = {
   duration_minutes: 60,
   student_name: 'Mariana Costa',
   payment_status: 'succeeded',
+  joining_details: student.joining_details,
 };
 
 function signIn(role: 'student' | 'mentor') {
@@ -92,6 +100,10 @@ describe('Open chat link on the student booking page', () => {
     openStudent();
     const link = await screen.findByRole('link', { name: 'Open chat' });
     expect(link).toHaveAttribute('href', '/dashboard/bookings/booking-1/chat');
+    expect(screen.getByRole('link', { name: 'Join session' })).toHaveAttribute(
+      'href',
+      'https://example.com/session',
+    );
   });
 
   it.each([
@@ -116,6 +128,9 @@ describe('Open chat link on the mentor session page', () => {
     openMentor();
     const link = await screen.findByRole('link', { name: 'Open chat' });
     expect(link).toHaveAttribute('href', '/dashboard/bookings/booking-1/chat');
+    expect(screen.getByRole('textbox', { name: 'Joining instructions' })).toHaveValue(
+      'Bring your notes.',
+    );
   });
 
   it.each([

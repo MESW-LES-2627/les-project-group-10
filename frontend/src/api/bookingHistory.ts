@@ -1,4 +1,5 @@
-import { apiGet } from './client';
+import { apiGet, apiPut } from './client';
+import type { SessionReview } from './reviews';
 
 interface BookingSnapshot {
   id: string;
@@ -26,8 +27,18 @@ export interface BookingHistory {
   paymentBookings: (BookingHistorySummary & { latest_payment: PaymentAttempt })[];
 }
 
+export interface JoiningDetails {
+  instructions: string | null;
+  meeting_url: string | null;
+}
+
 export interface BookingHistoryDetails extends BookingHistorySummary {
   payments: PaymentAttempt[];
+  joining_details: JoiningDetails | null;
+  /** The student's review of this session, once they have left one. */
+  review: SessionReview | null;
+  /** True when the session is completed, paid, and not reviewed yet. */
+  can_review: boolean;
 }
 
 export interface MentorSession extends BookingSnapshot {
@@ -54,6 +65,18 @@ export function getMentorSessions(): Promise<MentorSessionHistory> {
   return apiGet('/api/bookings/mentor-sessions');
 }
 
-export function getMentorSession(bookingId: string): Promise<{ session: MentorSession }> {
+export function getMentorSession(
+  bookingId: string,
+): Promise<{ session: MentorSession & { joining_details: JoiningDetails | null } }> {
   return apiGet(`/api/bookings/mentor-sessions/${encodeURIComponent(bookingId)}`);
+}
+
+export function saveJoiningDetails(
+  bookingId: string,
+  details: JoiningDetails,
+): Promise<{ joining_details: JoiningDetails }> {
+  return apiPut(
+    `/api/bookings/mentor-sessions/${encodeURIComponent(bookingId)}/joining-details`,
+    details,
+  );
 }

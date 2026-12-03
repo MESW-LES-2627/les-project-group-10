@@ -1,6 +1,7 @@
 -- Chat messages between the student and the mentor of a booking.
 -- Access (confirmed booking + succeeded payment) is checked in the API, not here.
-CREATE TABLE message (
+-- Some local databases already applied this migration under its feature-branch number, 012.
+CREATE TABLE IF NOT EXISTS message (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id        UUID NOT NULL REFERENCES booking (id),
   sender_id         UUID NOT NULL REFERENCES "user" (id),
@@ -15,4 +16,4 @@ CREATE TABLE message (
 );
 
 -- History is always read per booking, oldest first.
-CREATE INDEX message_booking_created_idx ON message (booking_id, created_at, id);
+CREATE INDEX IF NOT EXISTS message_booking_created_idx ON message (booking_id, created_at, id);

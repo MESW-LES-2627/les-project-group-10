@@ -11,6 +11,7 @@ import {
   mentorSessionsRouter,
 } from './modules/bookings/bookingHistory.routes.js';
 import { categoriesRouter } from './modules/categories/categories.routes.js';
+import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { studentsRouter } from './modules/student/student.routes.js';
 import { pool } from './db/pool.js';
 import { chatRouter } from './modules/chat/routes.js';
@@ -45,6 +46,7 @@ app.use('/api/mentors', mentorsRouter);
 app.use('/api/bookings/history', bookingHistoryRouter);
 app.use('/api/bookings/mentor-sessions', mentorSessionsRouter);
 app.use('/api/bookings', bookingsRouter);
+app.use('/api/reviews', reviewsRouter);
 app.use('/api/students', studentsRouter);
 app.use('/api/categories', categoriesRouter);
 app.use('/api', chatRouter);

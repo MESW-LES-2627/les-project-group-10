@@ -45,7 +45,7 @@ Every route needs a signed-in user. Queries are in [queries.ts](../../backend/sr
 | `GET /api/bookings/:bookingId/messages`  | `{ messages, chat: { isOpen, endsAt } }`, also after the session ended                                   |
 | `POST /api/bookings/:bookingId/messages` | `201` with `{ message }`, `403` without access, `409 chat_closed` after the end                          |
 
-The feature adds no migration. A booking with status `completed` stays readable.
+Migration `013_message.sql` adds the message table. A booking with status `completed` stays readable.
 
 ## Live updates
 
