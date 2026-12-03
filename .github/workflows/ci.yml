@@ -89,8 +89,10 @@ jobs:
       - run: cp ../.env.example ../.env
       - run: npm run db:migrate
       - run: npm run db:seed
-      - run: npm run test
-      - run: npm run test:integration
+      - name: Run unit and integration tests with coverage
+        run: |
+          npm test -- --config vitest.coverage.config.ts --coverage --coverage.include='src/**/*.ts' --coverage.reporter=json-summary
+          jq -r '"\n**Backend line coverage:** \(.total.lines.pct)%\n"' coverage/coverage-summary.json | tee -a "$GITHUB_STEP_SUMMARY"
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
@@ -110,4 +112,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm run test
+      - name: Run tests with coverage
+        run: |
+          npm test -- --coverage --coverage.include='src/**/*.{ts,tsx}' --coverage.reporter=json-summary
+          jq -r '"\n**Frontend line coverage:** \(.total.lines.pct)%\n"' coverage/coverage-summary.json | tee -a "$GITHUB_STEP_SUMMARY"
