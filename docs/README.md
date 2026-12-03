@@ -13,6 +13,7 @@
 - [Mentor profile editing](profile/mentor-profile-editing.md)
 - [Student profile page](profile/student-profile.md)
 - [Messages inbox and session chat](chat/messages-inbox.md)
+- [Paid booking notifications](notifications/paid-bookings.md)
 
 ## Project
 
