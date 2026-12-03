@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { getBookingHistoryDetails } from '@/api/bookingHistory';
 import type { BookingHistoryDetails } from '@/api/bookingHistory';
+import { buttonVariants } from '@/components/ui/buttonVariants';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { useAuth } from '@/auth/useAuth';
 import { formatEuro } from '@/lib/booking';
@@ -105,6 +106,33 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
           </div>
         </dl>
       </section>
+
+      {booking.joining_details && (
+        <section aria-labelledby="joining-details" className={sectionClass}>
+          <h2 id="joining-details" className="font-display text-2xl font-semibold text-ink">
+            Joining details
+          </h2>
+          {booking.joining_details.instructions && (
+            <p className="font-sans text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">
+              {booking.joining_details.instructions}
+            </p>
+          )}
+          {booking.joining_details.meeting_url && (
+            <a
+              className={buttonVariants({ className: 'self-start' })}
+              href={booking.joining_details.meeting_url}
+              referrerPolicy="no-referrer"
+            >
+              Join session
+            </a>
+          )}
+          {!booking.joining_details.instructions && !booking.joining_details.meeting_url && (
+            <p className="font-sans text-sm text-ink-soft">
+              Your mentor hasn’t added joining details yet.
+            </p>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="payment-attempts" className={sectionClass}>
         <h2 id="payment-attempts" className="font-display text-2xl font-semibold text-ink">
