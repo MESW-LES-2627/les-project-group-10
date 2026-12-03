@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchMessages, sendMessage } from '@/api/chat';
-import type { ChatMessage } from '@/api/chat';
+import type { ChatHistory, ChatMessage } from '@/api/chat';
 import { ApiError } from '@/api/client';
 import { BookingChat } from '@/components/chat/BookingChat';
 
@@ -54,6 +54,11 @@ function message(
   return { id, bookingId, senderId, clientMessageId, body, createdAt };
 }
 
+/** What the server answers for a chat that is still open (the session ends in 2031). */
+function loaded(messages: ChatMessage[], isOpen = true): ChatHistory {
+  return { messages, chat: { isOpen, endsAt: '2031-01-01T11:00:00Z' } };
+}
+
 const history = [
   message('m1', 'mentor-id', 'Welcome! Ready when you are.', '2030-01-01T10:00:00Z'),
   message('m2', me, 'Can we start with recursion?', '2030-01-01T10:01:00Z'),
@@ -80,7 +85,7 @@ beforeEach(() => {
   pusher.channelHandlers.clear();
   pusher.connectionHandlers.clear();
   pusher.configured = true;
-  vi.mocked(fetchMessages).mockResolvedValue(history);
+  vi.mocked(fetchMessages).mockResolvedValue(loaded(history));
 });
 
 describe('BookingChat history', () => {
@@ -96,7 +101,7 @@ describe('BookingChat history', () => {
   });
 
   it('invites the first message when the chat is empty', async () => {
-    vi.mocked(fetchMessages).mockResolvedValue([]);
+    vi.mocked(fetchMessages).mockResolvedValue(loaded([]));
     await openChat();
     expect(screen.getByText('No messages yet. Say hello!')).toBeInTheDocument();
   });
@@ -204,10 +209,12 @@ describe('BookingChat live updates', () => {
 
   it('reloads the history when a subscription succeeds, to fill any gap', async () => {
     await openChat();
-    vi.mocked(fetchMessages).mockResolvedValue([
-      ...history,
-      message('m8', 'mentor-id', 'Sent while you were offline', '2030-01-01T10:04:00Z'),
-    ]);
+    vi.mocked(fetchMessages).mockResolvedValue(
+      loaded([
+        ...history,
+        message('m8', 'mentor-id', 'Sent while you were offline', '2030-01-01T10:04:00Z'),
+      ]),
+    );
 
     emit('pusher:subscription_succeeded');
 
@@ -237,5 +244,59 @@ describe('BookingChat live updates', () => {
     await screen.findByLabelText('Message');
     unmount();
     expect(pusher.unsubscribe).toHaveBeenCalledWith('private-booking-booking-1');
+  });
+});
+
+describe('BookingChat after the session ends', () => {
+  it('keeps the history readable and replaces the send form with a notice', async () => {
+    vi.mocked(fetchMessages).mockResolvedValue(loaded(history, false));
+    render(<BookingChat bookingId={bookingId} currentUserId={me} />);
+
+    expect(
+      await screen.findByText(/This session has ended, so you can no longer send/),
+    ).toBeVisible();
+    expect(screen.getByText('Can we start with recursion?')).toBeVisible();
+    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+  });
+
+  it('shows the notice, without a retry, when the server refuses a send as closed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sendMessage).mockRejectedValue(
+      new ApiError(409, 'This session has ended.', 'chat_closed'),
+    );
+    await openChat();
+
+    await user.type(screen.getByLabelText('Message'), 'One more thing');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await screen.findByText(/This session has ended, so you can no longer send/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByText('One more thing')).not.toBeInTheDocument();
+  });
+
+  it('closes the chat when the end time passes while the page is open', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      vi.setSystemTime(new Date('2030-12-31T10:00:00Z'));
+      vi.mocked(fetchMessages).mockResolvedValue(loaded(history));
+      render(<BookingChat bookingId={bookingId} currentUserId={me} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByLabelText('Message')).toBeInTheDocument();
+
+      // endsAt is 2031-01-01T11:00:00Z, about 25 hours away.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(26 * 60 * 60 * 1000);
+      });
+
+      expect(screen.getByText(/This session has ended, so you can no longer send/)).toBeVisible();
+      expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

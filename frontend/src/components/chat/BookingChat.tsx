@@ -9,15 +9,24 @@ export interface BookingChatProps {
   bookingId: string;
   /** The logged-in user, used to tell their messages from the other participant's. */
   currentUserId: string;
+  /** Size and border of the chat box. The Messages page replaces it to fit its own panel. */
+  className?: string;
 }
 
 function formatSentAt(timestamp: string) {
   return new Date(timestamp).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** The chat of one paid booking: history, live messages, a send form and retry for failures. */
-export function BookingChat({ bookingId, currentUserId }: BookingChatProps) {
-  const { status, messages, outbox, liveError, send, retry } = useBookingChat(bookingId);
+/**
+ * The chat of one paid booking: history, live messages, a send form and retry for failures.
+ * Once the session ends the send form is replaced by a notice and the history stays readable.
+ */
+export function BookingChat({
+  bookingId,
+  currentUserId,
+  className = 'h-[70vh] rounded-[20px] border border-line',
+}: BookingChatProps) {
+  const { status, messages, outbox, isOpen, liveError, send, retry } = useBookingChat(bookingId);
   const [draft, setDraft] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -66,10 +75,7 @@ export function BookingChat({ bookingId, currentUserId }: BookingChatProps) {
   }
 
   return (
-    <section
-      aria-label="Session chat"
-      className="flex h-[70vh] flex-col rounded-[20px] border border-line bg-surface"
-    >
+    <section aria-label="Session chat" className={`flex flex-col bg-surface ${className}`}>
       <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-4 sm:p-5">
         {messages.length === 0 && outbox.length === 0 && (
           <p className="m-auto font-sans text-sm text-ink-muted">No messages yet. Say hello!</p>
@@ -126,21 +132,30 @@ export function BookingChat({ bookingId, currentUserId }: BookingChatProps) {
         </p>
       )}
 
-      <form onSubmit={handleSubmit} className="flex gap-2 border-t border-line p-3">
-        <textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={handleKeyDown}
-          maxLength={MAX_LENGTH}
-          rows={2}
-          aria-label="Message"
-          placeholder="Write a message"
-          className="flex-1 resize-none rounded-[10px] border border-line bg-surface p-3 font-sans text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none"
-        />
-        <Button type="submit" size="md" disabled={!draft.trim()} className="self-end">
-          Send
-        </Button>
-      </form>
+      {!isOpen ? (
+        <p
+          role="status"
+          className="border-t border-line bg-canvas px-4 py-3 text-center font-sans text-sm text-ink-soft"
+        >
+          This session has ended, so you can no longer send messages. The history is kept.
+        </p>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex gap-2 border-t border-line p-3">
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={handleKeyDown}
+            maxLength={MAX_LENGTH}
+            rows={2}
+            aria-label="Message"
+            placeholder="Write a message"
+            className="flex-1 resize-none rounded-[10px] border border-line bg-surface p-3 font-sans text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none"
+          />
+          <Button type="submit" size="md" disabled={!draft.trim()} className="self-end">
+            Send
+          </Button>
+        </form>
+      )}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchMessages, sendMessage, type ChatMessage } from '@/api/chat';
+import { fetchMessages, sendMessage, type ChatHistory, type ChatMessage } from '@/api/chat';
 import { ApiError } from '@/api/client';
 import { mergeMessages } from './chatMessages';
 import {
@@ -19,6 +19,9 @@ export interface OutboxItem {
   state: 'sending' | 'failed';
 }
 
+// setTimeout fires immediately for delays above this (about 24.8 days).
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 function withState(items: OutboxItem[], id: string, state: OutboxItem['state']): OutboxItem[] {
   return items.map((item) => (item.clientMessageId === id ? { ...item, state } : item));
 }
@@ -27,12 +30,16 @@ function withState(items: OutboxItem[], id: string, state: OutboxItem['state']):
  * The chat of one booking: saved history, live messages and sending.
  * `messages` holds what the server has saved; `outbox` holds what this tab sent that the server
  * has not confirmed yet, each item `sending` or `failed`.
+ * `isOpen` turns false when the session ends: the server says so, or the end time passes while
+ * the page is open. The history stays readable.
  */
 export function useBookingChat(bookingId: string) {
   const [status, setStatus] = useState<ChatStatus>('loading');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
   const [liveError, setLiveError] = useState(false);
+  const [isOpen, setIsOpen] = useState(true);
+  const [endsAt, setEndsAt] = useState<string | null>(null);
   const pusherConfigured = isPusherConfigured();
 
   // Add saved messages and remove the outbox items they confirm.
@@ -42,6 +49,16 @@ export function useBookingChat(bookingId: string) {
     setOutbox((current) => current.filter((item) => !confirmed.has(item.clientMessageId)));
   }, []);
 
+  // The history response also says whether the chat is still open.
+  const applyHistory = useCallback(
+    (history: ChatHistory) => {
+      addMessages(history.messages);
+      setIsOpen(history.chat.isOpen);
+      setEndsAt(history.chat.endsAt);
+    },
+    [addMessages],
+  );
+
   const showLoadError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 403) setStatus('forbidden');
     // A failed background reload keeps the chat on screen; only a failed first load shows an error.
@@ -50,21 +67,21 @@ export function useBookingChat(bookingId: string) {
 
   const reload = useCallback(async () => {
     try {
-      addMessages(await fetchMessages(bookingId));
+      applyHistory(await fetchMessages(bookingId));
       setStatus('ready');
     } catch (error) {
       showLoadError(error);
     }
-  }, [bookingId, addMessages, showLoadError]);
+  }, [bookingId, applyHistory, showLoadError]);
 
   // 1. Load the saved history. This works even when Pusher is unreachable. `cancelled` ignores
   //    an answer that arrives after the chat closed or moved to another booking.
   useEffect(() => {
     let cancelled = false;
     fetchMessages(bookingId)
-      .then((saved) => {
+      .then((history) => {
         if (cancelled) return;
-        addMessages(saved);
+        applyHistory(history);
         setStatus('ready');
       })
       .catch((error: unknown) => {
@@ -73,7 +90,17 @@ export function useBookingChat(bookingId: string) {
     return () => {
       cancelled = true;
     };
-  }, [bookingId, addMessages, showLoadError]);
+  }, [bookingId, applyHistory, showLoadError]);
+
+  // Close the chat when the session ends while the page stays open. The server refuses late
+  // messages anyway; this only updates what the user sees.
+  useEffect(() => {
+    if (!isOpen || !endsAt) return;
+    const delay = Math.max(Date.parse(endsAt) - Date.now(), 0);
+    if (delay > MAX_TIMEOUT_MS) return;
+    const timer = setTimeout(() => setIsOpen(false), delay);
+    return () => clearTimeout(timer);
+  }, [isOpen, endsAt]);
 
   // 2. Live updates. pusher-js resubscribes after every reconnect, and each successful
   //    subscription reloads once to fill any gap: messages sent before the subscription was
@@ -123,8 +150,16 @@ export function useBookingChat(bookingId: string) {
           socketId: getSocketId(),
         });
         addMessages([saved]);
-      } catch {
-        setOutbox((current) => withState(current, clientMessageId, 'failed'));
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'chat_closed') {
+          // The session ended: retrying can never work, so drop it and show the closed notice.
+          setOutbox((current) =>
+            current.filter((item) => item.clientMessageId !== clientMessageId),
+          );
+          setIsOpen(false);
+        } else {
+          setOutbox((current) => withState(current, clientMessageId, 'failed'));
+        }
       }
     },
     [bookingId, addMessages],
@@ -149,5 +184,13 @@ export function useBookingChat(bookingId: string) {
   );
 
   // Without a Pusher key there are no live updates, the same as when Pusher is unreachable.
-  return { status, messages, outbox, liveError: liveError || !pusherConfigured, send, retry };
+  return {
+    status,
+    messages,
+    outbox,
+    isOpen,
+    liveError: liveError || !pusherConfigured,
+    send,
+    retry,
+  };
 }

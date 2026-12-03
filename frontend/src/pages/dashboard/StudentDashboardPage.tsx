@@ -195,7 +195,18 @@ export default function StudentDashboardPage() {
             className="flex w-full scroll-mt-24 flex-col gap-5 rounded-[20px] border border-line bg-surface p-7"
           >
             <p className="font-display text-lg font-semibold tracking-tight text-ink">Messages</p>
-            <EmptyState title="No messages" body="Chat is not yet available in this prototype." />
+            <EmptyState
+              title="Your conversations"
+              body="Each paid session has its own chat with your mentor or student."
+              action={
+                <Link
+                  to="/dashboard/messages"
+                  className="font-sans text-sm font-medium text-secondary"
+                >
+                  Open messages
+                </Link>
+              }
+            />
           </section>
         </div>
       </main>

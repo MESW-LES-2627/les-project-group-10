@@ -2,12 +2,26 @@ import { Router, urlencoded, type Response } from 'express';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { bookingIdFromChannel, channelForBooking, MESSAGE_EVENT } from './channels.js';
 import { pusher } from './pusher.js';
-import { canUseBookingChat, insertMessage, listMessages } from './queries.js';
+import {
+  canUseBookingChat,
+  getChatAccess,
+  insertMessage,
+  listConversations,
+  listMessages,
+} from './queries.js';
 import { bookingParamsSchema, pusherAuthSchema, sendMessageSchema } from './schemas.js';
 
 export const chatRouter = Router();
 
 const NO_ACCESS = { error: 'You do not have access to this chat' };
+
+// Same shape as the other modules' errors, so the frontend can read the code.
+const CHAT_CLOSED = {
+  error: {
+    code: 'chat_closed',
+    message: 'This session has ended, so you can no longer send messages.',
+  },
+};
 
 function userIdOf(res: Response): string {
   // requireAuth stores the logged-in user in res.locals.user
@@ -15,7 +29,12 @@ function userIdOf(res: Response): string {
   return res.locals.user.id;
 }
 
-// Read the history of a booking chat.
+// The Messages inbox: one conversation per paid session of the logged-in user.
+chatRouter.get('/chats', requireAuth, async (_req, res) => {
+  res.json({ conversations: await listConversations(userIdOf(res)) });
+});
+
+// Read the history of a booking chat. Still allowed after the session ended.
 chatRouter.get('/bookings/:bookingId/messages', requireAuth, async (req, res) => {
   const params = bookingParamsSchema.safeParse(req.params);
   if (!params.success) {
@@ -23,14 +42,18 @@ chatRouter.get('/bookings/:bookingId/messages', requireAuth, async (req, res) =>
     return;
   }
   const { bookingId } = params.data;
-  if (!(await canUseBookingChat(userIdOf(res), bookingId))) {
+  const access = await getChatAccess(userIdOf(res), bookingId);
+  if (!access) {
     res.status(403).json(NO_ACCESS);
     return;
   }
-  res.json({ messages: await listMessages(bookingId) });
+  res.json({
+    messages: await listMessages(bookingId),
+    chat: { isOpen: access.isOpen, endsAt: access.endsAt },
+  });
 });
 
-// Send a message: save it first, then push it live.
+// Send a message: save it first, then push it live. Only while the session has not ended.
 chatRouter.post('/bookings/:bookingId/messages', requireAuth, async (req, res) => {
   const params = bookingParamsSchema.safeParse(req.params);
   if (!params.success) {
@@ -39,8 +62,14 @@ chatRouter.post('/bookings/:bookingId/messages', requireAuth, async (req, res) =
   }
   const { bookingId } = params.data;
   const userId = userIdOf(res);
-  if (!(await canUseBookingChat(userId, bookingId))) {
+  const access = await getChatAccess(userId, bookingId);
+  if (!access) {
     res.status(403).json(NO_ACCESS);
+    return;
+  }
+  // The server is the real guard: the frontend only reflects this rule.
+  if (!access.isOpen) {
+    res.status(409).json(CHAT_CLOSED);
     return;
   }
 

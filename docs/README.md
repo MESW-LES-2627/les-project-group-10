@@ -11,6 +11,7 @@
   - [Availability acceptance evidence](mentors/issue-23-acceptance.md)
 - [Mentor profile editing](profile/mentor-profile-editing.md)
 - [Student profile page](profile/student-profile.md)
+- [Messages inbox and session chat](chat/messages-inbox.md)
 
 ## Project
 
