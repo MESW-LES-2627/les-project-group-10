@@ -18,7 +18,7 @@ Previous tag: [`iter-2`](https://github.com/MESW-LES-2627/les-project-group-10/t
 | Stories in this increment | [Eight merged user stories](#stories-in-this-increment)                                                         |
 | Retrospective             | [Retrospective](retrospective.md)                                                                               |
 | AI log                    | [AI log](ai-log.md)                                                                                             |
-| Project board snapshots   | Pending                                                                                                         |
+| Project board snapshots   | [Before](snapshot-before.png) · [After](snapshot-after.png)                                                     |
 
 ## Stories in this increment
 
