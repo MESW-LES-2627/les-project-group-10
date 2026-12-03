@@ -44,6 +44,8 @@ jobs:
     name: Backend
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      metrics: ${{ steps.coverage.outputs.metrics }}
     defaults:
       run:
         working-directory: backend
@@ -89,12 +91,21 @@ jobs:
       - run: cp ../.env.example ../.env
       - run: npm run db:migrate
       - run: npm run db:seed
-      - run: npm run test
-      - run: npm run test:integration
+      - name: Run unit and integration tests with coverage
+        run: >-
+          npm test -- --config vitest.coverage.config.ts
+          --coverage --coverage.include='src/**/*.ts' --coverage.reporter=json-summary
+          --reporter=default --reporter=github-actions --reporter=json
+          --outputFile.json=coverage/tests.json
+      - name: Collect coverage totals
+        id: coverage
+        run: node ../scripts/test-summary.mjs collect
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      metrics: ${{ steps.coverage.outputs.metrics }}
     defaults:
       run:
         working-directory: frontend
@@ -110,4 +121,28 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
-      - run: npm run test
+      - name: Run tests with coverage
+        run: >-
+          npm test -- --coverage --coverage.include='src/**/*.{ts,tsx}' --coverage.reporter=json-summary
+          --reporter=default --reporter=github-actions --reporter=json
+          --outputFile.json=coverage/tests.json
+      - name: Collect coverage totals
+        id: coverage
+        run: node ../scripts/test-summary.mjs collect
+  coverage:
+    name: Vitest coverage
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Write test coverage summary
+        env:
+          FRONTEND_METRICS: ${{ needs.frontend.outputs.metrics }}
+          BACKEND_METRICS: ${{ needs.backend.outputs.metrics }}
+        run: node scripts/test-summary.mjs
