@@ -26,3 +26,4 @@
 - [Iteration 0](iterations/0/CLAIM.md)
 - [Iteration 1](iterations/1/CLAIM.md)
 - [Iteration 2](iterations/2/CLAIM.md)
+- [Iteration 3](iterations/3/CLAIM.md)
