@@ -31,6 +31,18 @@ interface MentorSession extends BookingSnapshot {
   payment_status: PaymentStatus | null;
 }
 
+interface JoiningDetails {
+  instructions: string | null;
+  meeting_url: string | null;
+}
+
+const CAN_JOIN = `b.status = 'confirmed' AND EXISTS (
+  SELECT 1 FROM payment WHERE booking_id = b.id AND status = 'succeeded'
+)`;
+const JOINING_DETAILS_FIELD = `CASE WHEN ${CAN_JOIN}
+  THEN json_build_object('instructions', b.joining_instructions, 'meeting_url', b.meeting_url)
+  END AS joining_details`;
+
 const BOOKED_SESSION_FIELDS = `b.id, b.status, b.scheduled_at, b.service_title,
   b.service_duration_minutes AS duration_minutes`;
 const LATEST_PAYMENT_JOIN = `LEFT JOIN LATERAL (
@@ -79,11 +91,12 @@ export async function findBookingHistoryDetails(bookingId: string, studentId: st
   const { rows } = await pool.query<
     BookingSummary & {
       payments: PaymentAttempt[];
+      joining_details: JoiningDetails | null;
       review: Omit<SavedReview, 'id'> | null;
       can_review: boolean;
     }
   >(
-    `SELECT ${BOOKING_FIELDS},
+    `SELECT ${BOOKING_FIELDS}, ${JOINING_DETAILS_FIELD},
      (SELECT json_build_object('rating', rating, 'comment', comment, 'created_at', created_at)
         FROM review WHERE booking_id = b.id) AS review,
      ${REVIEWABLE_BOOKING} AS can_review,
@@ -119,11 +132,27 @@ export async function findMentorSessions(mentorId: string) {
 }
 
 export async function findMentorSession(bookingId: string, mentorId: string) {
-  const { rows } = await pool.query<MentorSession>(
-    `SELECT ${MENTOR_SESSION_FIELDS}
+  const { rows } = await pool.query<MentorSession & { joining_details: JoiningDetails | null }>(
+    `SELECT ${MENTOR_SESSION_FIELDS}, ${JOINING_DETAILS_FIELD}
      ${MENTOR_SESSION_SOURCE}
      WHERE b.id = $1 AND s.mentor_id = $2`,
     [bookingId, mentorId],
+  );
+  return rows[0];
+}
+
+export async function saveJoiningDetails(
+  bookingId: string,
+  mentorId: string,
+  details: JoiningDetails,
+) {
+  const { rows } = await pool.query<JoiningDetails>(
+    `UPDATE booking b
+     SET joining_instructions = $3, meeting_url = $4
+     FROM service s
+     WHERE b.id = $1 AND b.service_id = s.id AND s.mentor_id = $2 AND ${CAN_JOIN}
+     RETURNING b.joining_instructions AS instructions, b.meeting_url`,
+    [bookingId, mentorId, details.instructions, details.meeting_url],
   );
   return rows[0];
 }

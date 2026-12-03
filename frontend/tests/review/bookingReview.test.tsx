@@ -29,6 +29,7 @@ const completed: BookingHistoryDetails = {
       created_at: '2026-06-30T10:00:00Z',
     },
   ],
+  joining_details: null,
   review: null,
   can_review: true,
 };

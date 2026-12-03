@@ -148,7 +148,7 @@ export default function StudentDashboardPage() {
                 return (
                   <UpcomingSessionRow
                     key={booking.id}
-                    mentorId={booking.mentor_id}
+                    bookingId={booking.id}
                     initials={booking.mentor_name
                       .split(/\s+/)
                       .map((part) => part[0])
@@ -159,7 +159,6 @@ export default function StudentDashboardPage() {
                     mentorName={booking.mentor_name}
                     service={booking.service_title}
                     time={`${date} · ${sessionRange(time, `${booking.duration_minutes} min`)}`}
-                    action="details"
                   />
                 );
               })
