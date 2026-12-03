@@ -8,7 +8,7 @@ Pushes to `develop` deploy staging only; pushes to `main` deploy production only
 
 After CI passes, the publisher uploads the build without assigning domains, checks Vercel reports it ready, and records the current deployment for recovery. It then promotes the build and checks the public API's commit and required migration, page and JavaScript. The publisher allows up to five attempts for the public checks after promotion so the domain has time to serve the new build. If verification still fails, it rolls back to the previous deployment. These requests use public URLs and never create protection bypass secrets.
 
-Open the deploy run's **Summary** in GitHub Actions to see Vitest's passed test counts and line coverage for the frontend, backend, and both combined.
+Open the deploy run's **Summary** in GitHub Actions to see Vitest's passed test counts and line coverage for the frontend and backend.
 
 Add the repository secrets `VERCEL_TOKEN`, `STAGING_DATABASE_URL`, and `PRODUCTION_DATABASE_URL` under **Settings → Secrets and variables → Actions → Repository secrets**. The Neon URLs must be direct connections for migrations; Vercel uses pooled URLs for the app. CI supplies the Vercel project IDs; no local `.vercel` link files are required on the runner.
 
