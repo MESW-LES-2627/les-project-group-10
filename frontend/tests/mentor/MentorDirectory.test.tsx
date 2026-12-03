@@ -86,4 +86,76 @@ describe('MentorDirectory', () => {
     expect(screen.getByText('DEBABRATA ROY')).toBeInTheDocument();
     expect(screen.queryByText('Ana Silva')).not.toBeInTheDocument();
   });
+
+  describe('results heading', () => {
+    const twoMentors = () => [
+      buildMentor(),
+      buildMentor({ id: 'mentor-2', name: 'Bruno Costa', subjects: ['Mathematics'] }),
+    ];
+
+    it('lists every mentor as "All mentors" while no search or filter is applied', async () => {
+      vi.mocked(getMentors).mockResolvedValue(twoMentors());
+      renderWithProviders(<MentorDirectory />);
+
+      expect(await screen.findByText('All mentors (2)')).toBeInTheDocument();
+      expect(screen.getByText('Ana Silva')).toBeInTheDocument();
+      expect(screen.getByText('Bruno Costa')).toBeInTheDocument();
+      expect(screen.queryByText(/match(es)? your search/)).not.toBeInTheDocument();
+    });
+
+    it('shows the match count once a filter is applied, and goes back when it is cleared', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getMentors).mockResolvedValue(twoMentors());
+      renderWithProviders(<MentorDirectory />);
+      await screen.findByText('All mentors (2)');
+
+      await user.click(screen.getByText('Mathematics'));
+      expect(screen.getByText('1 mentor matches your search')).toBeInTheDocument();
+      expect(screen.queryByText('Ana Silva')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(screen.getByText('All mentors (2)')).toBeInTheDocument();
+    });
+
+    it('treats search text as a search, but not whitespace alone', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getMentors).mockResolvedValue(twoMentors());
+      renderWithProviders(<MentorDirectory />);
+      await screen.findByText('All mentors (2)');
+
+      const searchInput = screen.getByPlaceholderText('Search by name, skill, subject or service');
+      await user.type(searchInput, '   ');
+      expect(screen.getByText('All mentors (2)')).toBeInTheDocument();
+
+      await user.type(searchInput, 'zzz');
+      expect(screen.getByText('0 mentors match your search')).toBeInTheDocument();
+      expect(screen.getByText('No mentors match yet')).toBeInTheDocument();
+    });
+  });
+
+  it('shows a loading state instead of an empty result while mentors load', async () => {
+    vi.mocked(getMentors).mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<MentorDirectory />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading mentors…');
+    expect(screen.queryByText('No mentors match yet')).not.toBeInTheDocument();
+    expect(screen.queryByText(/match(es)? your search/)).not.toBeInTheDocument();
+  });
+
+  it('shows an error with Retry when loading fails, and loads again on Retry', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(getMentors)
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce([buildMentor()]);
+    renderWithProviders(<MentorDirectory />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load mentors');
+    expect(screen.queryByText('No mentors match yet')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Ana Silva')).toBeInTheDocument();
+    expect(screen.getByText('All mentors (1)')).toBeInTheDocument();
+    expect(getMentors).toHaveBeenCalledTimes(2);
+  });
 });

@@ -83,7 +83,7 @@ describe('mentor directory rating filter', () => {
   it('shows every mentor, including unrated ones, while no rating filter is active', async () => {
     await openDirectory();
     expect(names()).toEqual(['Ana Top', 'Bruno Borderline', 'Carla Good', 'Diogo New', 'Eva Fair']);
-    expect(screen.getByText('5 mentors match your search')).toBeInTheDocument();
+    expect(screen.getByText('All mentors (5)')).toBeInTheDocument();
   });
 
   it('filters on the unrounded average and excludes unrated mentors', async () => {

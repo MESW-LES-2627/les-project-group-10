@@ -21,18 +21,34 @@ const BASE_LANGUAGES = ['Portuguese', 'English', 'Spanish'];
  */
 export function MentorDirectory() {
   const [mentors, setMentors] = useState<Mentor[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<MentorFiltersState>(DEFAULT_MENTOR_FILTERS);
 
   useEffect(() => {
     let cancelled = false;
-    getMentors().then((data) => {
-      if (!cancelled) setMentors(data);
-    });
+    getMentors().then(
+      (data) => {
+        if (cancelled) return;
+        setMentors(data);
+        setStatus('ready');
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        console.error('Could not load mentors:', error);
+        setStatus('error');
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAttempt]);
+
+  function retryLoad() {
+    setStatus('loading');
+    setLoadAttempt((attempt) => attempt + 1);
+  }
 
   const subjectOptions = useMemo(
     () => Array.from(new Set(mentors.flatMap((mentor) => mentor.subjects))).sort(),
@@ -88,6 +104,9 @@ export function MentorDirectory() {
       clear: () => toggleLanguage(language),
     })),
   ];
+
+  // "Applied" uses the same rule as the chips: any search text or any non-default filter.
+  const isSearching = query.trim() !== '' || activeFilterChips.length > 0;
 
   function toggleSubject(subject: string) {
     setFilters((current) => ({
@@ -145,7 +164,11 @@ export function MentorDirectory() {
 
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           <p className="font-display text-2xl font-semibold tracking-tight text-ink">
-            {results.length} {results.length === 1 ? 'mentor matches' : 'mentors match'} your search
+            {status !== 'ready'
+              ? 'All mentors'
+              : isSearching
+                ? `${results.length} ${results.length === 1 ? 'mentor matches' : 'mentors match'} your search`
+                : `All mentors (${mentors.length})`}
           </p>
 
           {activeFilterChips.length > 0 && (
@@ -172,10 +195,30 @@ export function MentorDirectory() {
           )}
 
           <div className="flex w-full flex-col gap-5">
-            {results.map((mentor) => (
-              <MentorSearchResultCard key={mentor.id} mentor={mentor} />
-            ))}
-            {results.length === 0 && (
+            {status === 'loading' && (
+              <p
+                role="status"
+                className="rounded-2xl border border-line bg-surface p-10 text-center font-sans text-sm text-ink-muted"
+              >
+                Loading mentors…
+              </p>
+            )}
+            {status === 'error' && (
+              <div
+                role="alert"
+                className="flex w-full flex-col items-center gap-3 rounded-2xl border border-line bg-surface p-10 text-center"
+              >
+                <p className="font-display text-lg font-semibold tracking-tight text-ink">
+                  Could not load mentors
+                </p>
+                <Button type="button" variant="outlined" size="md" onClick={retryLoad}>
+                  Retry
+                </Button>
+              </div>
+            )}
+            {status === 'ready' &&
+              results.map((mentor) => <MentorSearchResultCard key={mentor.id} mentor={mentor} />)}
+            {status === 'ready' && results.length === 0 && (
               <div className="flex w-full flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-10 text-center">
                 <p className="font-display text-lg font-semibold tracking-tight text-ink">
                   No mentors match yet
