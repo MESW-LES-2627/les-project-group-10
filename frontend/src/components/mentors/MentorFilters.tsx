@@ -1,15 +1,15 @@
 import { Check } from 'lucide-react';
 import clsx from 'clsx';
 import { Chip, RangeSlider } from '@/components/ui';
+import {
+  MENTOR_PRICE_FILTER_MAX,
+  MENTOR_PRICE_FILTER_MIN,
+  MENTOR_PRICE_FILTER_STEP,
+} from '@/lib/mentorSearch';
+import type { MentorFiltersState } from '@/lib/mentorSearch';
 import { MIN_RATING_OPTIONS } from '@/lib/mentorRating';
 
-export interface MentorFiltersState {
-  subjects: string[];
-  priceMin: number;
-  priceMax: number;
-  minRating: number;
-  languages: string[];
-}
+export type { MentorFiltersState };
 
 export interface MentorFiltersProps {
   subjectOptions: string[];
@@ -93,13 +93,14 @@ export function MentorFilters({
 
       <RangeSlider
         label="Price per session"
-        min={10}
-        max={50}
-        step={5}
+        min={MENTOR_PRICE_FILTER_MIN}
+        max={MENTOR_PRICE_FILTER_MAX}
+        step={MENTOR_PRICE_FILTER_STEP}
         valueMin={state.priceMin}
         valueMax={state.priceMax}
         onChange={({ min, max }) => onChange({ ...state, priceMin: min, priceMax: max })}
         formatValue={(value) => `€${value}`}
+        openEndedMax
       />
 
       <div className="h-px w-full bg-line" />

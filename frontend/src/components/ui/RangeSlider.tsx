@@ -12,6 +12,7 @@ export interface RangeSliderProps {
   valueMax: number;
   onChange: (next: { min: number; max: number }) => void;
   formatValue?: (value: number) => string;
+  openEndedMax?: boolean;
   /** Text color class for the selected range shown on the right. Defaults to the blue accent. */
   valueClassName?: string;
 }
@@ -29,6 +30,7 @@ export function RangeSlider({
   valueMax,
   onChange,
   formatValue = String,
+  openEndedMax = false,
   valueClassName = 'text-secondary',
 }: RangeSliderProps) {
   const minPercent = ((valueMin - min) / (max - min)) * 100;
@@ -40,6 +42,7 @@ export function RangeSlider({
         <p className="font-sans text-base font-semibold text-ink">{label}</p>
         <p className={clsx('font-sans text-sm font-medium', valueClassName)}>
           {formatValue(valueMin)} – {formatValue(valueMax)}
+          {openEndedMax && valueMax === max ? '+' : ''}
         </p>
       </div>
 
