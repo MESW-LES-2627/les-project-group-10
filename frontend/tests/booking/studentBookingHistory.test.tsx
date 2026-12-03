@@ -84,7 +84,13 @@ beforeEach(() => {
     paymentBookings: [{ ...futureBooking, latest_payment: expired }],
   });
   vi.mocked(getBookingHistoryDetails).mockResolvedValue({
-    booking: { ...futureBooking, payments: [expired, failed], joining_details: null },
+    booking: {
+      ...futureBooking,
+      payments: [expired, failed],
+      joining_details: null,
+      review: null,
+      can_review: false,
+    },
   });
 });
 
@@ -137,6 +143,8 @@ describe('student booking history', () => {
         status: 'confirmed',
         payments: [{ ...expired, status: 'succeeded' }],
         joining_details: null,
+        review: null,
+        can_review: false,
       },
     });
     open('/dashboard/bookings/future-id');
@@ -170,7 +178,13 @@ it.each([
   'shows the saved joining details for a paid booking',
   async (joining_details, message, url) => {
     vi.mocked(getBookingHistoryDetails).mockResolvedValue({
-      booking: { ...pastBooking, payments: [{ ...expired, status: 'succeeded' }], joining_details },
+      booking: {
+        ...pastBooking,
+        payments: [{ ...expired, status: 'succeeded' }],
+        joining_details,
+        review: null,
+        can_review: false,
+      },
     });
     open(`/dashboard/bookings/${pastBooking.id}`);
     const section = await screen.findByRole('region', { name: 'Joining details' });
@@ -201,6 +215,8 @@ it('opens the paid booking and its joining details from an upcoming session', as
       ...booking,
       payments: [{ ...expired, status: 'succeeded' }],
       joining_details: { instructions: 'Bring your SQL exercise.', meeting_url: meetingUrl },
+      review: null,
+      can_review: false,
     },
   });
   open();

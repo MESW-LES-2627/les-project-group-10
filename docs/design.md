@@ -101,9 +101,9 @@ classDiagram
     sentAt
   }
   class Review {
-    <<planned>>
     rating
     comment
+    createdAt
   }
   class Refund {
     <<planned>>
@@ -151,7 +151,8 @@ What changed since iteration 2:
 - A booking now keeps its own copy of the service title, duration and price. Mentors can edit or switch off a service later, and the booking history still has to show what the student actually paid for.
 - A booking can have more than one payment, and a payment can now be `Expired`. Since the checkout retries story (#24), failed and expired attempts are kept, and a retry adds a new attempt to the same booking. A pending attempt holds the slot for 10 minutes.
 - Students now have learning preferences (study level, budget, subjects they are interested in), from the student profile story (#20). Mentors have the fields from onboarding and profile editing, and must pick between 1 and 4 subjects.
-- `Post`, `Message`, `Review`, `Refund` and `Payout` are marked «planned». They are still part of the domain, as the EventStorming board shows, but nothing in the code uses them yet. The `payment` table does have payout columns, but no code reads or writes them.
+- A booking has at most one `Review`, and only a completed booking with a succeeded payment can be reviewed, from the session reviews story. A `UNIQUE` booking id enforces the limit, also for simultaneous submissions (`012_session_review.sql`).
+- `Post`, `Message`, `Refund` and `Payout` are marked «planned». They are still part of the domain, as the EventStorming board shows, but nothing in the code uses them yet. The `payment` table does have payout columns, but no code reads or writes them.
 
 #### Previous versions
 
@@ -185,11 +186,11 @@ flowchart LR
     bookingsMod["Bookings and payments<br/>checkout, retry,<br/>Stripe reconciliation"]
     historyMod["Booking history<br/>student history, mentor sessions"]
     adminMod["Admin<br/>student and mentor lists"]
+    reviewsMod["Reviews<br/>session rating and review"]
   end
 
   subgraph planned["Planned"]
     chatMod["Chat"]
-    reviewsMod["Reviews"]
     payoutsMod["Payouts and refunds"]
     notifyMod["Notifications"]
   end
@@ -206,14 +207,15 @@ flowchart LR
   pages --> stripeJs
   stripeJs -- "confirm payment<br/>with client secret" --> stripeApi
   apiClient -- "HTTPS JSON,<br/>HttpOnly session cookie" --> middleware
-  middleware --> authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod
+  middleware --> authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod & reviewsMod
   bookingsMod -- "create, read, cancel<br/>PaymentIntents" --> stripeApi
-  authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod --> db
-  bookingsMod -.-> chatMod & reviewsMod & payoutsMod
+  authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod & reviewsMod --> db
+  mentorsMod & historyMod -- "rating summary,<br/>review status" --> reviewsMod
+  bookingsMod -.-> chatMod & payoutsMod
   payoutsMod -.-> notifyMod
 
   classDef plannedStyle stroke-dasharray: 5 5
-  class chatMod,reviewsMod,payoutsMod,notifyMod plannedStyle
+  class chatMod,payoutsMod,notifyMod plannedStyle
 ```
 
 How a booking is paid: the browser asks the backend to start a checkout. The backend creates a `pending_payment` booking and a payment attempt, creates a Stripe PaymentIntent, and returns its client secret. The browser confirms the payment directly with Stripe through Stripe.js, then asks the backend for the result. There are no webhooks: the backend reconciles pending attempts with Stripe inside the requests that read them, because serverless functions do not keep running between requests (`synchronizeStripePayments` in [`payments.ts`](../backend/src/modules/bookings/payments.ts)).

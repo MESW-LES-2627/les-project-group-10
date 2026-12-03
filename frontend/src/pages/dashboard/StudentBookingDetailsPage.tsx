@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Star } from 'lucide-react';
+import clsx from 'clsx';
 import { ApiError } from '@/api/client';
 import { getBookingHistoryDetails } from '@/api/bookingHistory';
 import type { BookingHistoryDetails } from '@/api/bookingHistory';
+import type { SessionReview } from '@/api/reviews';
+import { SessionReviewForm } from '@/components/dashboard/SessionReviewForm';
 import { buttonVariants } from '@/components/ui/buttonVariants';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { useAuth } from '@/auth/useAuth';
@@ -14,6 +17,7 @@ import {
   formatAttemptAmount,
   formatHistoryDate,
 } from '@/lib/bookingHistory';
+import { formatReviewDate } from '@/lib/review';
 
 type DetailsResult = { booking: BookingHistoryDetails } | { error: string };
 
@@ -73,6 +77,8 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
     );
 
   const { booking } = result;
+  const showReview = (review: SessionReview) =>
+    setResult({ booking: { ...booking, review, can_review: false } });
   const sectionClass =
     'flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-5 sm:p-7';
   return (
@@ -161,6 +167,56 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
           </>
         )}
       </section>
+
+      {booking.status === 'completed' && (
+        <section aria-labelledby="session-review" className={sectionClass}>
+          <h2 id="session-review" className="font-display text-2xl font-semibold text-ink">
+            Your review
+          </h2>
+          {booking.review ? (
+            <SavedReview review={booking.review} />
+          ) : booking.can_review ? (
+            <SessionReviewForm
+              bookingId={booking.id}
+              mentorName={booking.mentor_name}
+              onSubmitted={showReview}
+            />
+          ) : (
+            <p className="font-sans text-sm text-ink-soft">
+              You can review this session once its payment has succeeded.
+            </p>
+          )}
+        </section>
+      )}
     </>
+  );
+}
+
+function SavedReview({ review }: { review: SessionReview }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <span
+          className="flex gap-0.5"
+          role="img"
+          aria-label={`Rated ${review.rating} out of 5 stars`}
+        >
+          {Array.from({ length: 5 }, (_, index) => (
+            <Star
+              key={index}
+              aria-hidden="true"
+              className={clsx(
+                'size-4',
+                review.rating >= index + 1 ? 'fill-accent text-accent' : 'text-line',
+              )}
+            />
+          ))}
+        </span>
+        <time dateTime={review.created_at} className="font-sans text-xs text-ink-muted">
+          {formatReviewDate(review.created_at)}
+        </time>
+      </div>
+      <p className="font-sans text-sm whitespace-pre-line text-ink-soft">{review.comment}</p>
+    </div>
   );
 }

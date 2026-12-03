@@ -1,4 +1,6 @@
 import { pool } from '../../db/pool.js';
+import { REVIEWABLE_BOOKING } from '../reviews/reviews.queries.js';
+import type { SavedReview } from '../reviews/reviews.queries.js';
 
 type BookingStatus = 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
 type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
@@ -87,9 +89,18 @@ export async function findBookingHistory(studentId: string) {
 
 export async function findBookingHistoryDetails(bookingId: string, studentId: string) {
   const { rows } = await pool.query<
-    BookingSummary & { payments: PaymentAttempt[]; joining_details: JoiningDetails | null }
+    BookingSummary & {
+      payments: PaymentAttempt[];
+      joining_details: JoiningDetails | null;
+      review: Omit<SavedReview, 'id'> | null;
+      can_review: boolean;
+    }
   >(
-    `SELECT ${BOOKING_FIELDS}, ${JOINING_DETAILS_FIELD}, COALESCE((
+    `SELECT ${BOOKING_FIELDS}, ${JOINING_DETAILS_FIELD},
+     (SELECT json_build_object('rating', rating, 'comment', comment, 'created_at', created_at)
+        FROM review WHERE booking_id = b.id) AS review,
+     ${REVIEWABLE_BOOKING} AS can_review,
+     COALESCE((
        SELECT json_agg(p ORDER BY p.created_at DESC, p.id DESC)
        FROM (
          SELECT id, status, amount_cents, currency, created_at
