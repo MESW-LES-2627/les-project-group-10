@@ -6,6 +6,9 @@ vi.mock('../../src/modules/bookings/bookings.queries.js', () => ({
   markStripePaymentResult: vi.fn(),
   expireUnattachedPayment: vi.fn(),
 }));
+vi.mock('../../src/modules/notifications/publish.js', () => ({
+  publishBookingNotification: vi.fn(),
+}));
 vi.mock('../../src/modules/bookings/stripe.js', () => ({
   stripe: { paymentIntents: { retrieve: vi.fn(), cancel: vi.fn() } },
 }));

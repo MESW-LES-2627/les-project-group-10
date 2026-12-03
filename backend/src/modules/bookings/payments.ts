@@ -8,6 +8,7 @@ import {
   markStripePaymentResult,
 } from './bookings.queries.js';
 import type { PaymentScope, PendingPayment } from './bookings.queries.js';
+import { publishBookingNotification } from '../notifications/publish.js';
 import { stripe } from './stripe.js';
 
 function ensureTestMode(intent: Stripe.PaymentIntent) {
@@ -89,7 +90,8 @@ async function reconcilePayment(payment: PendingPayment, start: boolean) {
     ) {
       throw new HttpError(502, 'payment_mismatch', 'Stripe payment could not be verified');
     }
-    await markStripePaymentResult(intent.id, 'succeeded');
+    const mentorId = await markStripePaymentResult(intent.id, 'succeeded');
+    if (mentorId) await publishBookingNotification(mentorId);
   } else if (intent.status === 'canceled') {
     await markStripePaymentResult(intent.id, expired ? 'expired' : 'failed');
   } else if (

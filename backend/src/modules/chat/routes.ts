@@ -1,6 +1,8 @@
 import { Router, urlencoded, type Response } from 'express';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { bookingIdFromChannel, channelForBooking, MESSAGE_EVENT } from './channels.js';
+import { findRoles } from '../auth/auth.queries.js';
+import { notificationChannel } from '../notifications/channels.js';
 import { pusher } from './pusher.js';
 import {
   canUseBookingChat,
@@ -120,6 +122,11 @@ chatRouter.post(
       return;
     }
     const { socket_id: socketId, channel_name: channelName } = parsed.data;
+    const userId = userIdOf(res);
+    if (channelName === notificationChannel(userId) && (await findRoles(userId)).isMentor) {
+      res.json(pusher.authorizeChannel(socketId, channelName));
+      return;
+    }
     const bookingId = bookingIdFromChannel(channelName);
     if (!bookingId || !(await canUseBookingChat(userIdOf(res), bookingId))) {
       res.status(403).json(NO_ACCESS);
