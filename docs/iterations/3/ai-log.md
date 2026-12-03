@@ -2,7 +2,7 @@
 
 ## How we used AI
 
-We used AI to write unit tests, write tests for edge cases, and help run end-to-end testing. The user story's acceptance criteria decided what to test.
+We used AI to generate code, write unit tests, write tests for edge cases, and help run end-to-end testing. The user story's acceptance criteria decided what to test. Every AI output was validated, reviewed and checked agains our definitions of done and acceptance criteria.
 
 ## Examples from this iteration
 
@@ -32,3 +32,5 @@ We used AI to write unit tests, write tests for edge cases, and help run end-to-
   All 18 checks passed. AI also took screenshots at each step.
 
 - **Checking AI's test results.** The first browser runs reported failures that were not bugs. One check did not wait for the page to update. Another matched two identical reviews written by different test students. A third treated the expected `409` and the signed-out `401` from `/api/me` as errors. We confirmed this from the screenshots before fixing the checks.
+
+- **Session chat inbox.** AI's first chat version assumed users would only open a chat from a booking's page, so it had no inbox page. The sidebar's Messages link still led to a placeholder, and a message sent by a mentor never reached the student. We decided on one conversation per paid session, listed on a Messages page, with the chat closing when the session ends and the history kept. AI built the inbox, made the server refuse messages after the session ends, and wrote the tests. Live delivery also needed the browser's Pusher keys, which were missing from the local `.env`.
