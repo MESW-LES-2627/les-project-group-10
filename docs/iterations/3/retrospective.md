@@ -10,4 +10,4 @@ In the [last retrospective](../2/retrospective.md), we said we wanted to start e
 
 ## What still puzzles us
 
-Nothing new came up this iteration.
+We found out about a bug in the homepage in which the mentors were still hard coded and not brought up from the database. We proceeded to creating the issue (BUG issue) and assigning it to a group member. Which was later fixed. [Issue #70](https://github.com/MESW-LES-2627/les-project-group-10/issues/70)
