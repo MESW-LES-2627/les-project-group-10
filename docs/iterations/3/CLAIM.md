@@ -1,7 +1,7 @@
 # CLAIM — Iteration 3
 
 Team: Group 10 — FEUP Connect\
-Tag: `iter-3` (pending)\
+Tag: [`iter-3`](https://github.com/MESW-LES-2627/les-project-group-10/tree/iter-3)\
 Previous tag: [`iter-2`](https://github.com/MESW-LES-2627/les-project-group-10/tree/iter-2)
 
 ## Required permalinks
@@ -11,7 +11,7 @@ Previous tag: [`iter-2`](https://github.com/MESW-LES-2627/les-project-group-10/t
 | MVP                       | [MVP](../../mvp.md)                                                                                             |
 | Vision                    | [Vision](../../vision.md)                                                                                       |
 | Definition of Done        | [Definition of Done](../../definition-of-done.md)                                                               |
-| This tag (`iter-3`)       | Pending                                                                                                         |
+| This tag (`iter-3`)       | [iter-3](https://github.com/MESW-LES-2627/les-project-group-10/tree/iter-3)                                     |
 | Production                | [les.simaob.com](https://les.simaob.com)                                                                        |
 | Staging                   | [les-staging.simaob.com](https://les-staging.simaob.com)                                                        |
 | CI/CD Pipeline            | [CI workflow](../../../.github/workflows/ci.yml) · [Deployment workflow](../../../.github/workflows/deploy.yml) |
