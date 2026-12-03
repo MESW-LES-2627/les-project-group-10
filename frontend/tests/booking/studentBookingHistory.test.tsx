@@ -84,7 +84,13 @@ beforeEach(() => {
     paymentBookings: [{ ...futureBooking, latest_payment: expired }],
   });
   vi.mocked(getBookingHistoryDetails).mockResolvedValue({
-    booking: { ...futureBooking, payments: [expired, failed] },
+    booking: {
+      ...futureBooking,
+      payments: [expired, failed],
+      joining_details: null,
+      review: null,
+      can_review: false,
+    },
   });
 });
 
@@ -136,6 +142,9 @@ describe('student booking history', () => {
         ...futureBooking,
         status: 'confirmed',
         payments: [{ ...expired, status: 'succeeded' }],
+        joining_details: null,
+        review: null,
+        can_review: false,
       },
     });
     open('/dashboard/bookings/future-id');
@@ -151,4 +160,68 @@ describe('student booking history', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Booking not found.');
     expect(screen.queryByRole('heading', { name: 'Payment attempts' })).not.toBeInTheDocument();
   });
+});
+
+it.each([
+  [
+    { instructions: null, meeting_url: null },
+    'Your mentor hasn’t added joining details yet.',
+    null,
+  ],
+  [{ instructions: 'Meet in room 2.', meeting_url: null }, 'Meet in room 2.', null],
+  [
+    { instructions: null, meeting_url: 'https://example.com/room' },
+    null,
+    'https://example.com/room',
+  ],
+] as const)(
+  'shows the saved joining details for a paid booking',
+  async (joining_details, message, url) => {
+    vi.mocked(getBookingHistoryDetails).mockResolvedValue({
+      booking: {
+        ...pastBooking,
+        payments: [{ ...expired, status: 'succeeded' }],
+        joining_details,
+        review: null,
+        can_review: false,
+      },
+    });
+    open(`/dashboard/bookings/${pastBooking.id}`);
+    const section = await screen.findByRole('region', { name: 'Joining details' });
+    if (message) expect(section).toHaveTextContent(message);
+    const link = screen.queryByRole('link', { name: 'Join session' });
+    if (url) expect(link).toHaveAttribute('href', url);
+    else expect(link).not.toBeInTheDocument();
+  },
+);
+
+it('opens the paid booking and its joining details from an upcoming session', async () => {
+  const booking = { ...futureBooking, status: 'confirmed' } as const;
+  const meetingUrl = 'https://example.com/room';
+  vi.mocked(getUpcomingBookings).mockResolvedValue({
+    bookings: [
+      {
+        ...booking,
+        payment_status: 'succeeded',
+        amount_cents: 3150,
+        service_id: 'service-id',
+        mentor_id: 'mentor-id',
+        mentor_headline: 'Database tutor',
+      },
+    ],
+  });
+  vi.mocked(getBookingHistoryDetails).mockResolvedValue({
+    booking: {
+      ...booking,
+      payments: [{ ...expired, status: 'succeeded' }],
+      joining_details: { instructions: 'Bring your SQL exercise.', meeting_url: meetingUrl },
+      review: null,
+      can_review: false,
+    },
+  });
+  open();
+  await userEvent.click(await screen.findByRole('link', { name: 'Details' }));
+  expect(getBookingHistoryDetails).toHaveBeenCalledWith(booking.id);
+  expect(await screen.findByText('Bring your SQL exercise.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Join session' })).toHaveAttribute('href', meetingUrl);
 });

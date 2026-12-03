@@ -60,9 +60,9 @@ describe('MentorFilters', () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: '4.8+' }));
+    await userEvent.click(screen.getByRole('button', { name: '4+' }));
 
-    expect(onChange).toHaveBeenCalledWith({ ...baseState, minRating: 4.8 });
+    expect(onChange).toHaveBeenCalledWith({ ...baseState, minRating: 4 });
   });
 
   it('calls onReset when the reset button is clicked', async () => {

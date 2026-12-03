@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { findMentorReviews } from '../reviews/reviews.queries.js';
 import type { MentorOnboardingInput, MentorProfileInput } from './mentors.schemas.js';
 
 // Saves the whole onboarding for one mentor. Call it inside a transaction: if anything
@@ -155,6 +156,7 @@ export async function findPublicMentor(id: string) {
       ORDER BY published_at DESC, id DESC`,
     [id],
   );
+  const { rating, averageRating, reviewCount, reviews } = await findMentorReviews(id);
 
   return {
     id: mentor.id,
@@ -184,6 +186,10 @@ export async function findPublicMentor(id: string) {
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
     })),
+    rating,
+    averageRating,
+    reviewCount,
+    reviews,
   };
 }
 

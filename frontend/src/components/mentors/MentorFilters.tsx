@@ -1,14 +1,15 @@
 import { Check } from 'lucide-react';
 import clsx from 'clsx';
 import { Chip, RangeSlider } from '@/components/ui';
+import {
+  MENTOR_PRICE_FILTER_MAX,
+  MENTOR_PRICE_FILTER_MIN,
+  MENTOR_PRICE_FILTER_STEP,
+} from '@/lib/mentorSearch';
+import type { MentorFiltersState } from '@/lib/mentorSearch';
+import { MIN_RATING_OPTIONS } from '@/lib/mentorRating';
 
-export interface MentorFiltersState {
-  subjects: string[];
-  priceMin: number;
-  priceMax: number;
-  minRating: number;
-  languages: string[];
-}
+export type { MentorFiltersState };
 
 export interface MentorFiltersProps {
   subjectOptions: string[];
@@ -17,12 +18,6 @@ export interface MentorFiltersProps {
   onChange: (state: MentorFiltersState) => void;
   onReset: () => void;
 }
-
-const RATING_OPTIONS = [
-  { label: 'Any', value: 0 },
-  { label: '4.5+', value: 4.5 },
-  { label: '4.8+', value: 4.8 },
-];
 
 /**
  * Sidebar filter panel for the mentor search results: subject,
@@ -98,13 +93,14 @@ export function MentorFilters({
 
       <RangeSlider
         label="Price per session"
-        min={10}
-        max={50}
-        step={5}
+        min={MENTOR_PRICE_FILTER_MIN}
+        max={MENTOR_PRICE_FILTER_MAX}
+        step={MENTOR_PRICE_FILTER_STEP}
         valueMin={state.priceMin}
         valueMax={state.priceMax}
         onChange={({ min, max }) => onChange({ ...state, priceMin: min, priceMax: max })}
         formatValue={(value) => `€${value}`}
+        openEndedMax
       />
 
       <div className="h-px w-full bg-line" />
@@ -112,7 +108,7 @@ export function MentorFilters({
       <div className="flex w-full flex-col gap-3">
         <p className="font-sans text-base font-semibold text-ink">Minimum rating</p>
         <div className="flex flex-wrap gap-2">
-          {RATING_OPTIONS.map((option) => (
+          {MIN_RATING_OPTIONS.map((option) => (
             <Chip
               key={option.label}
               label={option.label}

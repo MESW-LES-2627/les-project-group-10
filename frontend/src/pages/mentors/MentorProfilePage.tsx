@@ -20,6 +20,7 @@ import { getMentorById } from '@/api/mentors';
 import { useAuth } from '@/auth/useAuth';
 import type { Mentor } from '@/api/mentors';
 import { firstName, readSelection, selectionSearch } from '@/lib/booking';
+import { formatRating, reviewCountLabel } from '@/lib/mentorRating';
 import clsx from 'clsx';
 
 const SECTIONS = [
@@ -194,11 +195,17 @@ export default function MentorProfilePage() {
               </div>
               <p className="font-sans text-base text-primary-soft">{mentor.headline}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-sm text-primary-soft">
-                <span className="inline-flex items-center gap-1.5">
-                  <Star className="size-4 fill-accent text-accent" />
-                  <span className="font-semibold text-ink-inverse">{mentor.rating}</span>
-                  <span>· {mentor.reviewCount} reviews</span>
-                </span>
+                {mentor.rating === null ? (
+                  <span>No reviews yet</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Star className="size-4 fill-accent text-accent" />
+                    <span className="font-semibold text-ink-inverse">
+                      {formatRating(mentor.rating)}
+                    </span>
+                    <span>· {reviewCountLabel(mentor.reviewCount)}</span>
+                  </span>
+                )}
                 <span>{mentor.sessionCount} sessions</span>
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="size-4" />
@@ -452,29 +459,44 @@ export default function MentorProfilePage() {
               id="reviews"
               className="flex scroll-mt-6 flex-col gap-5 rounded-[20px] border border-line bg-surface p-7"
             >
-              <div className="flex items-end gap-3">
-                <p className="font-display text-5xl font-bold tracking-tight text-ink">
-                  {mentor.rating.toFixed(1)}
-                </p>
-                <div className="flex flex-col gap-1 pb-1">
-                  <span className="flex gap-0.5">
-                    {Array.from({ length: 5 }, (_, index) => (
-                      <Star
-                        key={index}
-                        className={clsx(
-                          'size-4',
-                          mentor.rating >= index + 1
-                            ? 'fill-accent text-accent'
-                            : 'fill-accent/40 text-accent',
-                        )}
-                      />
-                    ))}
-                  </span>
+              {mentor.rating === null ? (
+                <div className="flex flex-col gap-1">
+                  <p className="font-display text-2xl font-semibold tracking-tight text-ink">
+                    No reviews yet
+                  </p>
                   <p className="font-sans text-sm text-ink-muted">
-                    Based on {mentor.reviewCount} reviews from completed sessions
+                    Reviews appear here after students complete a paid session.
                   </p>
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-end gap-3">
+                  <p className="font-display text-5xl font-bold tracking-tight text-ink">
+                    {formatRating(mentor.rating)}
+                  </p>
+                  <div className="flex flex-col gap-1 pb-1">
+                    <span
+                      role="img"
+                      aria-label={`Rated ${formatRating(mentor.rating)} out of 5`}
+                      className="flex gap-0.5"
+                    >
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <Star
+                          key={index}
+                          className={clsx(
+                            'size-4',
+                            mentor.rating !== null && mentor.rating >= index + 1
+                              ? 'fill-accent text-accent'
+                              : 'fill-accent/40 text-accent',
+                          )}
+                        />
+                      ))}
+                    </span>
+                    <p className="font-sans text-sm text-ink-muted">
+                      Based on {reviewCountLabel(mentor.reviewCount)} from completed sessions
+                    </p>
+                  </div>
+                </div>
+              )}
               {mentor.reviews.map((review) => (
                 <div key={review.id} className="flex flex-col gap-2 border-t border-line pt-5">
                   <div className="flex items-center gap-3">
@@ -483,7 +505,11 @@ export default function MentorProfilePage() {
                       <p className="font-sans text-sm font-semibold text-ink">
                         {review.authorName}
                       </p>
-                      <span className="flex gap-0.5">
+                      <span
+                        role="img"
+                        aria-label={`${review.rating} out of 5 stars`}
+                        className="flex gap-0.5"
+                      >
                         {Array.from({ length: 5 }, (_, index) => (
                           <Star
                             key={index}

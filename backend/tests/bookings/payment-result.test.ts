@@ -29,6 +29,17 @@ describe('persisted Stripe result', () => {
       'booking',
       status,
     ]);
+    const notificationInsert = query.mock.calls.findIndex(([sql]) =>
+      String(sql).includes('INSERT INTO booking_notification'),
+    );
+    if (outcome === 'succeeded') {
+      expect(notificationInsert).toBeGreaterThan(-1);
+      expect(notificationInsert).toBeLessThan(
+        query.mock.calls.findIndex(([sql]) => sql === 'COMMIT'),
+      );
+    } else {
+      expect(notificationInsert).toBe(-1);
+    }
     expect(query).toHaveBeenCalledWith('COMMIT');
     expect(release).toHaveBeenCalledOnce();
   });

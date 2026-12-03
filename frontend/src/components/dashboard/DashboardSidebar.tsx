@@ -56,7 +56,7 @@ export function DashboardSidebar({ open, onNavigate }: DashboardSidebarProps) {
     ...(user?.isMentor
       ? [{ label: 'Mentor sessions', icon: Calendar, href: '/dashboard/mentor-sessions' }]
       : []),
-    { label: 'Messages', icon: MessageSquare, href: '/dashboard#messages' },
+    { label: 'Messages', icon: MessageSquare, href: '/dashboard/messages' },
     ...(user?.isAdmin
       ? []
       : [

@@ -6,12 +6,15 @@
 - [Stripe payments](payments/stripe.md)
 - [Student booking and payment history](payments/student-booking-history.md)
 - [Mentor session history](bookings/mentor-session-history.md)
+- [Session joining details](bookings/session-joining-details.md)
 - [Mentor service management](mentors/mentor-service-management.md)
 - [Mentor availability slots](mentors/mentor-availability-slots.md)
   - [Availability acceptance evidence](mentors/issue-23-acceptance.md)
 - [Free educational posts](mentors/free-educational-posts.md)
 - [Mentor profile editing](profile/mentor-profile-editing.md)
 - [Student profile page](profile/student-profile.md)
+- [Messages inbox and session chat](chat/messages-inbox.md)
+- [Paid booking notifications](notifications/paid-bookings.md)
 
 ## Project
 

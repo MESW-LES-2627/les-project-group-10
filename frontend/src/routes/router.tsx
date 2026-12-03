@@ -19,6 +19,8 @@ import StudentPreferencesStep from '@/pages/student-onboarding/StudentPreference
 import StudentAllSetPage from '@/pages/student-onboarding/StudentAllSetPage';
 import StudentDashboardPage from '@/pages/dashboard/StudentDashboardPage';
 import StudentBookingDetailsPage from '@/pages/dashboard/StudentBookingDetailsPage';
+import BookingChatPage from '@/pages/dashboard/BookingChatPage';
+import MessagesPage from '@/pages/dashboard/MessagesPage';
 import FindMentorsPage from '@/pages/mentors/FindMentorsPage';
 import MentorProfilePage from '@/pages/mentors/MentorProfilePage';
 import CheckoutPage from '@/pages/mentors/CheckoutPage';
@@ -54,6 +56,30 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <StudentBookingDetailsPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/bookings/:bookingId/chat',
+    element: (
+      <RequireAuth>
+        <BookingChatPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/messages',
+    element: (
+      <RequireAuth>
+        <MessagesPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/messages/:bookingId',
+    element: (
+      <RequireAuth>
+        <MessagesPage />
       </RequireAuth>
     ),
   },

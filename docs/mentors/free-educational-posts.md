@@ -64,7 +64,7 @@ Public read endpoints (no authentication or payment required, `Cache-Control: no
 npm --prefix backend run db:migrate
 ```
 
-Migration `012_mentor_posts.sql` adds the `mentor_post` table (`id`, `mentor_id`, `title`, `body`,
+Migration `015_mentor_posts.sql` adds the `mentor_post` table (`id`, `mentor_id`, `title`, `body`,
 `published_at`, `updated_at`) with non-blank `CHECK (btrim(...) <> '')` constraints and an index on
 `(mentor_id, published_at DESC, id DESC)`. Do not edit or reverse applied migrations.
 
