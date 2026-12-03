@@ -1,5 +1,6 @@
 import { apiGet, apiPost, apiPut, ApiError } from './client';
 import { getInitials, tagsFromSkills, mentorBioExcerpt } from '@/lib/mentorProfile';
+import { estimateReadTime, formatPostDate, postExcerpt } from '@/lib/mentorPosts';
 import { formatReviewDate } from '@/lib/review';
 import type { AvatarTone, TagTone } from '@/components/ui';
 
@@ -23,8 +24,11 @@ export interface MentorPost {
   category: string;
   title: string;
   excerpt: string;
+  body?: string;
   readTime: string;
   published: string;
+  publishedAt?: string;
+  updatedAt?: string;
 }
 
 export interface MentorAvailability {
@@ -100,6 +104,13 @@ export interface MentorProfileResponse {
     durationMinutes: number;
     availability: MentorAvailability[];
   }[];
+  posts?: {
+    id: string;
+    title: string;
+    body: string;
+    publishedAt: string;
+    updatedAt: string;
+  }[];
   /** Average of the review ratings, rounded to one decimal; null without reviews. */
   rating?: number | null;
   /** The same average, unrounded; null without reviews. */
@@ -115,7 +126,7 @@ export interface MentorProfileResponse {
 }
 
 /**
- * Fills the page's display model; editorial profile content is not persisted yet.
+ * Maps the public catalog and profile responses to the shared display model.
  */
 export function toMentor(profile: MentorProfileResponse): Mentor {
   // Older backends (during a deploy) send no review fields, or a rating of 0 without reviews.
@@ -151,7 +162,17 @@ export function toMentor(profile: MentorProfileResponse): Mentor {
       price: service.priceCents / 100,
       availability: service.availability,
     })),
-    posts: [],
+    posts: (profile.posts ?? []).map((post) => ({
+      id: post.id,
+      category: 'Free post',
+      title: post.title,
+      excerpt: postExcerpt(post.body),
+      body: post.body,
+      readTime: estimateReadTime(post.body),
+      published: formatPostDate(post.publishedAt),
+      publishedAt: post.publishedAt,
+      updatedAt: post.updatedAt,
+    })),
     reviews: (profile.reviews ?? []).map((review) => ({
       id: review.id,
       authorInitials: getInitials(review.authorName),
