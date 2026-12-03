@@ -6,6 +6,7 @@ import { getBookingHistoryDetails } from '@/api/bookingHistory';
 import type { BookingHistoryDetails } from '@/api/bookingHistory';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { useAuth } from '@/auth/useAuth';
+import { buttonVariants } from '@/components/ui';
 import { formatEuro } from '@/lib/booking';
 import {
   attemptStatusLabels,
@@ -72,6 +73,9 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
     );
 
   const { booking } = result;
+  // The chat opens only for a confirmed booking with a succeeded payment (the API enforces it too).
+  const chatOpen =
+    booking.status === 'confirmed' && booking.payments.some((p) => p.status === 'succeeded');
   const sectionClass =
     'flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-5 sm:p-7';
   return (
@@ -104,6 +108,14 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
             <dd>{formatEuro(booking.service_price_cents / 100)}</dd>
           </div>
         </dl>
+        {chatOpen && (
+          <Link
+            to={`/dashboard/bookings/${booking.id}/chat`}
+            className={buttonVariants({ variant: 'primary', size: 'md', className: 'w-fit' })}
+          >
+            Open chat
+          </Link>
+        )}
       </section>
 
       <section aria-labelledby="payment-attempts" className={sectionClass}>

@@ -4,6 +4,7 @@ import * as authApi from '@/api/auth';
 import type { AuthUser } from '@/api/auth';
 import { ApiError } from '@/api/client';
 import { signIn, signOut } from '@/lib/auth';
+import { disconnectPusher } from '@/lib/pusher';
 import { AuthContext, type AuthContextValue } from './authContext';
 
 /**
@@ -81,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       logout: async () => {
         await authApi.logout();
+        disconnectPusher(); // the next user must not inherit this user's live connection
         setUser(null);
       },
     };

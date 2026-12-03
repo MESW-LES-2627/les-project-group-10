@@ -5,6 +5,7 @@ import { getMentorSession } from '@/api/bookingHistory';
 import type { MentorSession } from '@/api/bookingHistory';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/useAuth';
+import { buttonVariants } from '@/components/ui';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import {
   bookingStatusLabels,
@@ -74,6 +75,8 @@ function SessionDetails({ bookingId }: { bookingId: string }) {
   }
 
   const { session } = result;
+  // The chat opens only for a confirmed booking with a succeeded payment (the API enforces it too).
+  const chatOpen = session.status === 'confirmed' && session.payment_status === 'succeeded';
   return (
     <section className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-5 sm:p-7">
       <h2 className="font-display text-2xl font-semibold break-words text-ink">
@@ -103,6 +106,14 @@ function SessionDetails({ bookingId }: { bookingId: string }) {
           <dd>{formatSessionPaymentStatus(session.payment_status)}</dd>
         </div>
       </dl>
+      {chatOpen && (
+        <Link
+          to={`/dashboard/bookings/${session.id}/chat`}
+          className={buttonVariants({ variant: 'primary', size: 'md', className: 'w-fit' })}
+        >
+          Open chat
+        </Link>
+      )}
     </section>
   );
 }
