@@ -100,6 +100,7 @@ export function MentorFilters({
         valueMax={state.priceMax}
         onChange={({ min, max }) => onChange({ ...state, priceMin: min, priceMax: max })}
         formatValue={(value) => `€${value}`}
+        openEndedMax
       />
 
       <div className="h-px w-full bg-line" />
