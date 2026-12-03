@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
+import { insertBookingNotification } from '../notifications/notifications.queries.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../middleware/errorHandler.js';
 import type { StripeCheckoutInput } from './bookings.schemas.js';
@@ -289,6 +290,7 @@ async function finishAttempt(
       payment.booking_id,
       outcome === 'succeeded' ? 'confirmed' : 'cancelled',
     ]);
+    if (outcome === 'succeeded') return insertBookingNotification(client, payment.booking_id);
   });
 }
 
