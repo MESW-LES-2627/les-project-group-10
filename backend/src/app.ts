@@ -14,6 +14,7 @@ import { categoriesRouter } from './modules/categories/categories.routes.js';
 import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { studentsRouter } from './modules/student/student.routes.js';
 import { pool } from './db/pool.js';
+import { chatRouter } from './modules/chat/routes.js';
 
 export const app = express();
 
@@ -48,6 +49,7 @@ app.use('/api/bookings', bookingsRouter);
 app.use('/api/reviews', reviewsRouter);
 app.use('/api/students', studentsRouter);
 app.use('/api/categories', categoriesRouter);
+app.use('/api', chatRouter);
 
 app.get('/api/me', requireAuth, async (_req, res) => {
   const roles = await findRoles(res.locals.user.id);

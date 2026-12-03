@@ -77,6 +77,8 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
     );
 
   const { booking } = result;
+  const canOpenChat =
+    booking.status === 'confirmed' && booking.payments.some((p) => p.status === 'succeeded');
   const showReview = (review: SessionReview) =>
     setResult({ booking: { ...booking, review, can_review: false } });
   const sectionClass =
@@ -111,6 +113,14 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
             <dd>{formatEuro(booking.service_price_cents / 100)}</dd>
           </div>
         </dl>
+        {canOpenChat && (
+          <Link
+            to={`/dashboard/bookings/${booking.id}/chat`}
+            className={buttonVariants({ variant: 'primary', size: 'md', className: 'w-fit' })}
+          >
+            Open chat
+          </Link>
+        )}
       </section>
 
       {booking.joining_details && (
