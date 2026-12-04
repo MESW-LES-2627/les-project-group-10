@@ -7,6 +7,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 vi.mock('../../src/modules/bookings/stripe.js', () => ({
   stripe: { paymentIntents: { create: vi.fn(), retrieve: vi.fn(), cancel: vi.fn() } },
 }));
+const pusherMock = vi.hoisted(() => ({
+  authorizeChannel: vi.fn(() => ({ auth: 'test-key:test-signature' })),
+  trigger: vi.fn(),
+}));
+vi.mock('../../src/modules/chat/pusher.js', () => ({ pusher: pusherMock }));
 import { app } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
 import { withTransaction } from '../../src/db/transaction.js';
@@ -398,5 +403,89 @@ describe('checkout reconciliation and reservation lifecycle', () => {
     });
     expect(response.status).toBe(404);
     expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled();
+  });
+});
+
+describe('paid booking notifications', () => {
+  function notifications(user: string, bookingId?: string) {
+    return fetch(`${origin}/api/notifications${bookingId ? `/${bookingId}/read` : ''}`, {
+      method: bookingId ? 'PATCH' : 'GET',
+      headers: { Cookie: `session=${createSessionToken(user)}` },
+    });
+  }
+
+  it('saves and publishes once across concurrent payment checks and protects read state', async () => {
+    const user = await student();
+    const input = await selection();
+    const mentor = mentors.at(-1)!;
+    await selection();
+    const otherMentor = mentors.at(-1)!;
+    const { booking } = await (await checkout(user, input)).json();
+    expect(await (await notifications(mentor)).json()).toEqual({ notifications: [] });
+
+    vi.mocked(stripe.paymentIntents.retrieve).mockImplementation(async (id) =>
+      intent(id, {
+        status: 'succeeded',
+        amount_received: booking.amount_cents,
+        currency: 'eur',
+        latest_charge: { paid: true } as Stripe.Charge,
+      }),
+    );
+    // The notification must already be readable when Pusher is called.
+    let savedAtPublish: unknown;
+    pusherMock.trigger.mockImplementationOnce(async () => {
+      savedAtPublish = await (await notifications(mentor)).json();
+      throw new Error('Pusher unavailable');
+    });
+    const check = () => request(user, booking.id);
+    const responses = await Promise.all([check(), check()]);
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ booking: { status: 'confirmed' } });
+    }
+    expect(savedAtPublish).toMatchObject({
+      notifications: [{ booking_id: booking.id, read_at: null }],
+    });
+    expect(pusherMock.trigger).toHaveBeenCalledExactlyOnceWith(
+      `private-notifications-${mentor}`,
+      'notification:new',
+      {},
+    );
+    expect(await (await notifications(mentor)).json()).toEqual({
+      notifications: [
+        expect.objectContaining({
+          booking_id: booking.id,
+          student_name: 'Booking review',
+          service_title: 'Review',
+          scheduled_at: expect.any(String),
+          read_at: null,
+        }),
+      ],
+    });
+
+    expect((await notifications(user)).status).toBe(403);
+    expect(await (await notifications(otherMentor)).json()).toEqual({ notifications: [] });
+    expect((await notifications(otherMentor, booking.id)).status).toBe(404);
+    for (const [subscriber, status] of [
+      [mentor, 200],
+      [otherMentor, 403],
+      [user, 403],
+    ] as const) {
+      const response = await fetch(`${origin}/api/pusher/auth`, {
+        method: 'POST',
+        headers: { Cookie: `session=${createSessionToken(subscriber)}` },
+        body: new URLSearchParams({
+          socket_id: '1234.5678',
+          channel_name: `private-notifications-${mentor}`,
+        }),
+      });
+      expect(response.status).toBe(status);
+    }
+    expect(pusherMock.authorizeChannel).toHaveBeenCalledTimes(1);
+    expect((await notifications(mentor, booking.id)).status).toBe(204);
+    const firstRead = await (await notifications(mentor)).json();
+    expect(firstRead.notifications[0].read_at).toEqual(expect.any(String));
+    expect((await notifications(mentor, booking.id)).status).toBe(204);
+    expect(await (await notifications(mentor)).json()).toEqual(firstRead);
   });
 });

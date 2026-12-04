@@ -277,6 +277,7 @@ describe('mentor session history', () => {
         scheduled_at: scheduled_at.toISOString(),
         status: 'pending_payment',
         payment_status: 'pending',
+        joining_details: null,
       },
     });
 
@@ -312,5 +313,105 @@ describe('mentor session history', () => {
         error: { code: 'booking_not_found', message: 'Session not found' },
       });
     }
+  });
+});
+
+describe('session joining details', () => {
+  function save(
+    userId: string,
+    id: string,
+    instructions: string | null,
+    meeting_url: string | null,
+  ) {
+    return fetch(`${origin}/api/bookings/mentor-sessions/${id}/joining-details`, {
+      method: 'PUT',
+      headers: {
+        Cookie: `session=${createSessionToken(userId)}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ instructions, meeting_url }),
+    });
+  }
+
+  it('lets only the booked mentor replace details and only participants read them', async () => {
+    const mentor = await newUser(mentorName, 'mentor');
+    const student = await newUser('Student', 'student');
+    const otherMentor = await newUser('Other mentor', 'mentor');
+    const otherStudent = await newUser('Other student', 'student');
+    const service = await newService(mentor);
+    const { id } = await newBooking(student, service, 1, 'confirmed');
+    const other = await newBooking(student, service, 2, 'confirmed');
+    await newAttempt(id, 'failed', '2026-01-01T14:00:00Z');
+    await newAttempt(id, 'succeeded', '2026-01-01T14:01:00Z');
+    await newAttempt(other.id, 'succeeded', '2026-01-01T14:01:00Z');
+
+    const empty = { instructions: null, meeting_url: null };
+    expect((await (await request(student, id)).json()).booking.joining_details).toEqual(empty);
+    const link = 'https://example.com/meet?room=sql';
+    for (const [instructions, url] of [
+      [' Room 1 ', null],
+      [null, link],
+      ['Room 2', link],
+    ] as const) {
+      const expected = { instructions: instructions?.trim() ?? null, meeting_url: url };
+      expect(await (await save(mentor, id, instructions, url)).json()).toEqual({
+        joining_details: expected,
+      });
+      expect((await (await mentorRequest(mentor, id)).json()).session.joining_details).toEqual(
+        expected,
+      );
+      expect((await (await request(student, id)).json()).booking.joining_details).toEqual(expected);
+    }
+
+    expect((await save(student, id, 'Other room', null)).status).toBe(403);
+    expect((await save(otherMentor, id, 'Other room', null)).status).toBe(404);
+    expect((await mentorRequest(otherMentor, id)).status).toBe(404);
+    expect((await request(otherStudent, id)).status).toBe(404);
+    expect((await (await request(student, other.id)).json()).booking.joining_details).toEqual(
+      empty,
+    );
+    expect((await (await mentorRequest(mentor)).json()).upcoming[0]).not.toHaveProperty(
+      'joining_details',
+    );
+    expect((await (await request(student)).json()).paymentBookings[0]).not.toHaveProperty(
+      'joining_details',
+    );
+
+    for (const [instructions, url] of [
+      ['  ', null],
+      ['Other room', '/relative'],
+      ['Other room', 'ftp://example.com'],
+    ] as const) {
+      expect((await save(mentor, id, instructions, url)).status).toBe(400);
+    }
+    expect((await (await request(student, id)).json()).booking.joining_details).toEqual({
+      instructions: 'Room 2',
+      meeting_url: link,
+    });
+  });
+
+  it.each([
+    ['pending_payment', 'pending'],
+    ['pending_payment', 'failed'],
+    ['pending_payment', 'expired'],
+    ['confirmed', null],
+    ['cancelled', 'succeeded'],
+    ['completed', 'succeeded'],
+  ])('hides saved details and rejects writes for %s / %s', async (status, payment) => {
+    const mentor = await newUser(mentorName, 'mentor');
+    const student = await newUser('Student', 'student');
+    const { id } = await newBooking(student, await newService(mentor), 1, status);
+    if (payment) await newAttempt(id, payment, '2026-01-01T14:00:00Z');
+    await pool.query("UPDATE booking SET joining_instructions = 'Private room' WHERE id = $1", [
+      id,
+    ]);
+
+    expect((await (await request(student, id)).json()).booking.joining_details).toBeNull();
+    expect((await (await mentorRequest(mentor, id)).json()).session.joining_details).toBeNull();
+    expect((await save(mentor, id, 'Other room', null)).status).toBe(409);
+    const { rows } = await pool.query('SELECT joining_instructions FROM booking WHERE id = $1', [
+      id,
+    ]);
+    expect(rows[0].joining_instructions).toBe('Private room');
   });
 });

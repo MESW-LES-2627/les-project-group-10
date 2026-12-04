@@ -1,7 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
-import { NavBar } from '@/components/layout/NavBar';
-import { Footer } from '@/components/layout/Footer';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -18,11 +15,12 @@ import {
 } from 'lucide-react';
 import { Avatar, buttonVariants } from '@/components/ui';
 import { BookingPanel } from '@/components/mentors/BookingPanel';
-import { DashboardLayout } from '@/layouts/DashboardLayout';
+import { ProfileLayout } from '@/layouts/ProfileLayout';
 import { getMentorById } from '@/api/mentors';
 import { useAuth } from '@/auth/useAuth';
 import type { Mentor } from '@/api/mentors';
 import { firstName, readSelection, selectionSearch } from '@/lib/booking';
+import { formatRating, reviewCountLabel } from '@/lib/mentorRating';
 import clsx from 'clsx';
 
 const SECTIONS = [
@@ -113,7 +111,7 @@ export default function MentorProfilePage() {
 
   if (missing) {
     return (
-      <ProfileLayout title="Mentor profile">
+      <ProfileLayout title="Mentor profile" loadingMessage="Loading profile…">
         <div className="mx-auto flex max-w-lg flex-col items-start gap-4 px-4 py-16 lg:px-8">
           <h1 className="font-display text-4xl font-bold tracking-tight text-ink">
             Mentor not found
@@ -130,7 +128,11 @@ export default function MentorProfilePage() {
   }
 
   if (!mentor) {
-    return <ProfileLayout title="Mentor profile">{null}</ProfileLayout>;
+    return (
+      <ProfileLayout title="Mentor profile" loadingMessage="Loading profile…">
+        {null}
+      </ProfileLayout>
+    );
   }
 
   const service = mentor.services.find((item) => item.id === serviceId) ?? mentor.services[0];
@@ -193,11 +195,17 @@ export default function MentorProfilePage() {
               </div>
               <p className="font-sans text-base text-primary-soft">{mentor.headline}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-sm text-primary-soft">
-                <span className="inline-flex items-center gap-1.5">
-                  <Star className="size-4 fill-accent text-accent" />
-                  <span className="font-semibold text-ink-inverse">{mentor.rating}</span>
-                  <span>· {mentor.reviewCount} reviews</span>
-                </span>
+                {mentor.rating === null ? (
+                  <span>No reviews yet</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Star className="size-4 fill-accent text-accent" />
+                    <span className="font-semibold text-ink-inverse">
+                      {formatRating(mentor.rating)}
+                    </span>
+                    <span>· {reviewCountLabel(mentor.reviewCount)}</span>
+                  </span>
+                )}
                 <span>{mentor.sessionCount} sessions</span>
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="size-4" />
@@ -381,65 +389,114 @@ export default function MentorProfilePage() {
               id="posts"
               className="flex scroll-mt-6 flex-col gap-4 rounded-[20px] border border-line bg-surface p-7"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">
                   Free posts from {firstName(mentor.name)}
                 </h2>
-                {mentor.posts.length > 2 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllPosts((current) => !current)}
-                    className="font-sans text-sm font-medium text-secondary"
-                  >
-                    {showAllPosts ? 'Show less' : `View all ${mentor.posts.length}`}
-                  </button>
-                )}
+                <div className="flex items-center gap-4">
+                  {isOwner && (
+                    <Link
+                      to="/dashboard/posts"
+                      className="font-sans text-sm font-medium text-secondary underline"
+                    >
+                      Manage posts
+                    </Link>
+                  )}
+                  {mentor.posts.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllPosts((current) => !current)}
+                      className="font-sans text-sm font-medium text-secondary"
+                    >
+                      {showAllPosts ? 'Show less' : `View all ${mentor.posts.length}`}
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {visiblePosts.map((post) => (
-                  <article key={post.id} className="flex flex-col gap-2 rounded-2xl bg-canvas p-5">
-                    <p className="font-sans text-xs font-semibold text-secondary">
-                      {post.category}
-                    </p>
-                    <h3 className="font-display text-lg font-semibold tracking-tight text-ink">
-                      {post.title}
-                    </h3>
-                    <p className="font-sans text-sm text-ink-soft">{post.excerpt}</p>
-                    <p className="font-sans text-xs text-ink-muted">
-                      {post.readTime} · {post.published}
-                    </p>
-                  </article>
-                ))}
-              </div>
+              {mentor.posts.length === 0 ? (
+                <p className="font-sans text-sm text-ink-soft">No free posts published yet.</p>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {visiblePosts.map((post) => (
+                    <article
+                      key={post.id}
+                      className="flex flex-col justify-between gap-3 rounded-2xl bg-canvas p-5"
+                    >
+                      <div className="flex flex-col gap-2">
+                        <p className="font-sans text-xs font-semibold text-secondary">
+                          {post.category}
+                        </p>
+                        <h3 className="font-display text-lg font-semibold tracking-tight text-ink">
+                          <Link
+                            to={`/mentors/${mentor.id}/posts/${post.id}`}
+                            className="hover:underline"
+                          >
+                            {post.title}
+                          </Link>
+                        </h3>
+                        <p className="whitespace-pre-wrap font-sans text-sm text-ink-soft">
+                          {post.excerpt}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <p className="font-sans text-xs text-ink-muted">
+                          {post.readTime} · {post.published}
+                        </p>
+                        <Link
+                          to={`/mentors/${mentor.id}/posts/${post.id}`}
+                          className="font-sans text-xs font-semibold text-secondary hover:underline"
+                        >
+                          Read post →
+                        </Link>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
 
             <section
               id="reviews"
               className="flex scroll-mt-6 flex-col gap-5 rounded-[20px] border border-line bg-surface p-7"
             >
-              <div className="flex items-end gap-3">
-                <p className="font-display text-5xl font-bold tracking-tight text-ink">
-                  {mentor.rating.toFixed(1)}
-                </p>
-                <div className="flex flex-col gap-1 pb-1">
-                  <span className="flex gap-0.5">
-                    {Array.from({ length: 5 }, (_, index) => (
-                      <Star
-                        key={index}
-                        className={clsx(
-                          'size-4',
-                          mentor.rating >= index + 1
-                            ? 'fill-accent text-accent'
-                            : 'fill-accent/40 text-accent',
-                        )}
-                      />
-                    ))}
-                  </span>
+              {mentor.rating === null ? (
+                <div className="flex flex-col gap-1">
+                  <p className="font-display text-2xl font-semibold tracking-tight text-ink">
+                    No reviews yet
+                  </p>
                   <p className="font-sans text-sm text-ink-muted">
-                    Based on {mentor.reviewCount} reviews from completed sessions
+                    Reviews appear here after students complete a paid session.
                   </p>
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-end gap-3">
+                  <p className="font-display text-5xl font-bold tracking-tight text-ink">
+                    {formatRating(mentor.rating)}
+                  </p>
+                  <div className="flex flex-col gap-1 pb-1">
+                    <span
+                      role="img"
+                      aria-label={`Rated ${formatRating(mentor.rating)} out of 5`}
+                      className="flex gap-0.5"
+                    >
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <Star
+                          key={index}
+                          className={clsx(
+                            'size-4',
+                            mentor.rating !== null && mentor.rating >= index + 1
+                              ? 'fill-accent text-accent'
+                              : 'fill-accent/40 text-accent',
+                          )}
+                        />
+                      ))}
+                    </span>
+                    <p className="font-sans text-sm text-ink-muted">
+                      Based on {reviewCountLabel(mentor.reviewCount)} from completed sessions
+                    </p>
+                  </div>
+                </div>
+              )}
               {mentor.reviews.map((review) => (
                 <div key={review.id} className="flex flex-col gap-2 border-t border-line pt-5">
                   <div className="flex items-center gap-3">
@@ -448,7 +505,11 @@ export default function MentorProfilePage() {
                       <p className="font-sans text-sm font-semibold text-ink">
                         {review.authorName}
                       </p>
-                      <span className="flex gap-0.5">
+                      <span
+                        role="img"
+                        aria-label={`${review.rating} out of 5 stars`}
+                        className="flex gap-0.5"
+                      >
                         {Array.from({ length: 5 }, (_, index) => (
                           <Star
                             key={index}
@@ -481,18 +542,5 @@ export default function MentorProfilePage() {
         </div>
       </div>
     </ProfileLayout>
-  );
-}
-
-function ProfileLayout({ title, children }: { title: string; children: ReactNode }) {
-  const { user, loading } = useAuth();
-  if (loading) return <p role="status">Loading profile…</p>;
-  if (user) return <DashboardLayout title={title}>{children}</DashboardLayout>;
-  return (
-    <>
-      <NavBar className="max-sm:h-auto max-sm:flex-wrap max-sm:gap-4 max-sm:py-4" />
-      <main className="mx-auto max-w-7xl">{children}</main>
-      <Footer />
-    </>
   );
 }

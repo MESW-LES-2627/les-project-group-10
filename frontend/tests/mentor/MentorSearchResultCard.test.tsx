@@ -14,6 +14,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
     headline: 'Senior Software Engineer',
     role: 'Mentor',
     rating: 4.9,
+    averageRating: 4.9,
     reviewCount: 12,
     sessionCount: 30,
     location: 'Porto',
@@ -57,5 +58,40 @@ describe('MentorSearchResultCard', () => {
     expect(screen.getByText('Jane Doe')).toBeInTheDocument();
     expect(screen.getByText('Senior Software Engineer')).toBeInTheDocument();
     expect(screen.getByText('€15')).toBeInTheDocument();
+  });
+
+  it('shows the rounded average with one decimal and the review count', () => {
+    renderWithProviders(
+      <MentorSearchResultCard
+        mentor={buildMentor({ rating: 4, averageRating: 4, reviewCount: 1 })}
+      />,
+    );
+
+    expect(screen.getByText('4.0')).toBeInTheDocument();
+    expect(screen.getByText('(1 review)')).toBeInTheDocument();
+  });
+
+  it('shows an unrated state instead of a rating of 0', () => {
+    renderWithProviders(
+      <MentorSearchResultCard
+        mentor={buildMentor({ rating: null, averageRating: null, reviewCount: 0 })}
+      />,
+    );
+
+    expect(screen.getByText('No reviews yet')).toBeInTheDocument();
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 reviews/)).not.toBeInTheDocument();
+  });
+
+  it('lets a signed-out visitor open the profile, but asks them to sign in to book', () => {
+    renderWithProviders(<MentorSearchResultCard mentor={buildMentor()} />);
+
+    expect(screen.getByRole('link', { name: 'View profile' })).toHaveAttribute(
+      'href',
+      '/mentors/mentor-1',
+    );
+    expect(screen.getByRole('link', { name: 'Book session' }).getAttribute('href')).toMatch(
+      /^\/login\?next=/,
+    );
   });
 });

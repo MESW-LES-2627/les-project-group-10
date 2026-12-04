@@ -1,5 +1,7 @@
 import { apiGet, apiPost, apiPut, ApiError } from './client';
 import { getInitials, tagsFromSkills, mentorBioExcerpt } from '@/lib/mentorProfile';
+import { estimateReadTime, formatPostDate, postExcerpt } from '@/lib/mentorPosts';
+import { formatReviewDate } from '@/lib/review';
 import type { AvatarTone, TagTone } from '@/components/ui';
 
 export interface MentorService {
@@ -22,8 +24,11 @@ export interface MentorPost {
   category: string;
   title: string;
   excerpt: string;
+  body?: string;
   readTime: string;
   published: string;
+  publishedAt?: string;
+  updatedAt?: string;
 }
 
 export interface MentorAvailability {
@@ -53,7 +58,10 @@ export interface Mentor {
   verified: boolean;
   headline: string;
   role: string;
-  rating: number;
+  /** Average rounded to one decimal place; null while the mentor has no reviews. */
+  rating: number | null;
+  /** Unrounded average, used by the minimum-rating filter; null without reviews. */
+  averageRating: number | null;
   reviewCount: number;
   sessionCount: number;
   location: string;
@@ -78,7 +86,7 @@ export async function getMentors(): Promise<Mentor[]> {
 }
 
 /** What `GET /api/mentors/:id` returns. */
-interface MentorProfileResponse {
+export interface MentorProfileResponse {
   id: string;
   username: string;
   headline: string;
@@ -96,12 +104,34 @@ interface MentorProfileResponse {
     durationMinutes: number;
     availability: MentorAvailability[];
   }[];
+  posts?: {
+    id: string;
+    title: string;
+    body: string;
+    publishedAt: string;
+    updatedAt: string;
+  }[];
+  /** Average of the review ratings, rounded to one decimal; null without reviews. */
+  rating?: number | null;
+  /** The same average, unrounded; null without reviews. */
+  averageRating?: number | null;
+  reviewCount?: number;
+  reviews?: {
+    id: string;
+    rating: number;
+    comment: string;
+    authorName: string;
+    createdAt: string;
+  }[];
 }
 
 /**
- * Fills the page's display model; editorial profile content is not persisted yet.
+ * Maps the public catalog and profile responses to the shared display model.
  */
-function toMentor(profile: MentorProfileResponse): Mentor {
+export function toMentor(profile: MentorProfileResponse): Mentor {
+  // Older backends (during a deploy) send no review fields, or a rating of 0 without reviews.
+  const reviewCount = profile.reviewCount ?? 0;
+  const rating = reviewCount > 0 ? (profile.rating ?? null) : null;
   return {
     id: profile.id,
     initials: getInitials(profile.username),
@@ -110,8 +140,9 @@ function toMentor(profile: MentorProfileResponse): Mentor {
     verified: false,
     headline: profile.headline,
     role: profile.headline,
-    rating: 0,
-    reviewCount: 0,
+    rating,
+    averageRating: rating === null ? null : (profile.averageRating ?? rating),
+    reviewCount,
     sessionCount: 0,
     location: profile.location,
     languages: profile.languages.join(', '),
@@ -131,8 +162,25 @@ function toMentor(profile: MentorProfileResponse): Mentor {
       price: service.priceCents / 100,
       availability: service.availability,
     })),
-    posts: [],
-    reviews: [],
+    posts: (profile.posts ?? []).map((post) => ({
+      id: post.id,
+      category: 'Free post',
+      title: post.title,
+      excerpt: postExcerpt(post.body),
+      body: post.body,
+      readTime: estimateReadTime(post.body),
+      published: formatPostDate(post.publishedAt),
+      publishedAt: post.publishedAt,
+      updatedAt: post.updatedAt,
+    })),
+    reviews: (profile.reviews ?? []).map((review) => ({
+      id: review.id,
+      authorInitials: getInitials(review.authorName),
+      authorName: review.authorName,
+      date: formatReviewDate(review.createdAt),
+      rating: review.rating,
+      comment: review.comment,
+    })),
   };
 }
 

@@ -3,6 +3,7 @@ import {
   Bookmark,
   Calendar,
   Clock,
+  FileText,
   LogOut,
   MessageSquare,
   Search,
@@ -55,7 +56,7 @@ export function DashboardSidebar({ open, onNavigate }: DashboardSidebarProps) {
     ...(user?.isMentor
       ? [{ label: 'Mentor sessions', icon: Calendar, href: '/dashboard/mentor-sessions' }]
       : []),
-    { label: 'Messages', icon: MessageSquare, href: '/dashboard#messages' },
+    { label: 'Messages', icon: MessageSquare, href: '/dashboard/messages' },
     ...(user?.isAdmin
       ? []
       : [
@@ -70,6 +71,7 @@ export function DashboardSidebar({ open, onNavigate }: DashboardSidebarProps) {
           { label: 'My profile', icon: UserRound, href: '/dashboard/profile' },
           { label: 'Availability slots', icon: Clock, href: '/dashboard/slots' },
           { label: 'Services & fees', icon: Briefcase, href: '/dashboard/services' },
+          { label: 'Free posts', icon: FileText, href: '/dashboard/posts' },
         ]
       : []),
     ...(user?.isAdmin

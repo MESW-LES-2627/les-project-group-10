@@ -2,8 +2,8 @@ import { NavBar } from '@/components/layout/NavBar';
 import { MentorDirectory } from '@/components/mentors/MentorDirectory';
 
 /**
- * `/mentors`: public mentor list. Anyone can search and filter.
- * Opening a profile or paying requires a signed-in student.
+ * `/mentors`: public mentor list. Anyone can search, filter and open a
+ * profile to read its reviews. Booking requires a signed-in student.
  */
 export default function FindMentorsPage() {
   return (

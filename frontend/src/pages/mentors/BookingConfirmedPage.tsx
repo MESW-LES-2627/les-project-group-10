@@ -204,9 +204,12 @@ function BookingConfirmation({ bookingId }: { bookingId: string | null }) {
           </div>
         </article>
         <div className="grid w-full gap-3 sm:grid-cols-3">
-          <Button type="button" variant="blue" fullWidth disabled>
-            Messaging unavailable
-          </Button>
+          <Link
+            to={`/dashboard/bookings/${confirmedBooking.id}/chat`}
+            className={buttonVariants({ variant: 'blue', size: 'lg', fullWidth: true })}
+          >
+            Open chat
+          </Link>
           <Button type="button" variant="outlined" fullWidth onClick={addToCalendar}>
             Add to calendar
           </Button>
@@ -224,7 +227,7 @@ function BookingConfirmation({ bookingId }: { bookingId: string | null }) {
           </p>
           <p className="inline-flex items-start gap-2.5 font-sans text-sm text-ink">
             <Check className="mt-0.5 size-4 shrink-0" />
-            This prototype does not send email, create a meeting link, or unlock chat.
+            This prototype does not send email or create a meeting link.
           </p>
         </section>
       </div>

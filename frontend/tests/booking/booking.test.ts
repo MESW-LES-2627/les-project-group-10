@@ -105,6 +105,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
     headline: 'Engineer',
     role: 'Mentor',
     rating: 5,
+    averageRating: 5,
     reviewCount: 1,
     sessionCount: 1,
     location: 'Porto',

@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 
 // https://vite.dev/config/
 export default defineConfig({
+  envDir: '..', // read the repo-root .env; only VITE_* variables reach the browser
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
