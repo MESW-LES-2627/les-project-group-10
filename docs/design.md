@@ -12,11 +12,111 @@ It starts with students helping students, and it includes tutors from outside th
 
 ### 2.1. EventStorming results
 
-The EventStorming session covered the full flow, from mentor and student registration, and student searching and finding mentors through to booking, payment, sessions, payouts and refunds.
+The EventStorming session covered the full flow, from mentor and student registration and finding a mentor through to booking, payment, sessions, payouts and refunds.
 
-The board is on [Mural](https://app.mural.co/t/vuiworkspace8647/m/vuiworkspace8647/1792159724048/96beda2829dd92b771306787d9a867793835070d).
+We first built the board on [Mural](https://app.mural.co/t/vuiworkspace8647/m/vuiworkspace8647/1792159724048/96beda2829dd92b771306787d9a867793835070d) and used it for iterations 0 to 2. The feedback on it said the exported image was too low-resolution to read, and that some stickies were the wrong type (see [Changes after feedback](#changes-after-feedback) below). We decided to move the board to FigJam, where we could fix both, and this is the board we use now.
+
+The new board is on [FigJam](https://www.figma.com/board/pBuljtE2jxAnPxjw7zECSu). The dashed outlines are subdomains. Inside each one, time runs left to right and each row is one path through a process. A tall aggregate sticky is shared by all the rows beside it. Arrows appear only where a path branches or jumps to another row, and each one is labelled with when that happens. Red stickies are open questions.
 
 ![EventStorming board](../diagrams/eventstorming-board.png)
+
+#### Subdomains
+
+| Subdomain                    | Type       | Processes                                                                                  | Aggregates                                                      |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Finding a mentor and booking | Core       | Mentor profile and availability, student profile and finding a mentor, booking and payment | `MentorProfile`, `Post`, `StudentProfile`, `Booking`, `Payment` |
+| After the booking            | Supporting | Session and payout, refund                                                                 | `Booking` (session steps), `Payout`, `Review`, `Refund`         |
+| Accounts                     | Generic    | Registration, login, roles, banning                                                        | `User`                                                          |
+
+The core subdomain is what makes FEUP Connect worth using: mentors publish what they offer, and students find the right one and book a paid slot. It gets most of our design effort and tests. The supporting subdomain is needed to run the marketplace, but it is not why students choose it. Its first parts were built in iteration 3 (joining details, chat and reviews), while completing a session, payouts and refunds are still planned. Accounts are generic: any marketplace needs them, so we keep them simple and separate.
+
+#### Main processes
+
+1. **Accounts.** Anyone registers once, as a student, a mentor or both, on the `User` aggregate. A banned user is refused by every route that needs a login. The Admin screen to ban and unban users is planned (#37).
+2. **Mentor profile and availability.** A mentor finishes onboarding in one step: subjects, services and a short bio. After that they can edit the profile, change services and publish availability slots, all through the `MentorProfile` aggregate. They can also publish free educational posts, each one a `Post`.
+3. **Student profile and finding a mentor.** A student sets learning preferences (study level, budget, subjects) on the `StudentProfile` aggregate. Searching mentors, opening a profile with its reviews and rating, and reading a mentor's posts only read data, so they use read models, not an aggregate. Visitors who are not logged in can read profiles and posts too.
+4. **Booking and payment.** The student books a slot. This creates a `Booking` that waits for payment and holds the slot. The student pays with Stripe's Payment Element. If the payment succeeds, the booking is confirmed and the mentor gets an in-app notification. Notifications for students are planned (#32). If the payment fails, the student can retry while the hold lasts. If the hold runs out, the booking is cancelled and the slot is free again.
+5. **Session and payout.** Once a booking is paid, the mentor adds joining details (a meeting link or instructions), which only the student and the mentor can see. They can chat until the session ends. After the scheduled end, the mentor marks the session as completed (planned). The student can then review it, once. Completing a session creates a payout to the mentor, which stays pending until the refund window has closed and an Admin pays it and marks it as paid.
+6. **Refund.** The student asks for a refund within 5 business days of the session's scheduled end. An Admin approves or rejects it. An approved refund is paid back through Stripe and cancels the mentor's pending payout.
+
+#### Aggregates
+
+| Aggregate        | Commands                                                                                   | Events                                                                                                                                      | Status                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `User`           | Register account, Ban or unban a user                                                      | Mentor registered, Student registered, User banned or unbanned                                                                              | Built. The ban check is built; the Admin screen to ban and unban is planned (#37).                               |
+| `MentorProfile`  | Finish mentor onboarding, Edit profile, Add or change a service, Publish availability slot | Mentor onboarding finished, Mentor profile updated, Service added or changed, Availability slot published, Profile became searchable        | Built                                                                                                            |
+| `Post`           | Publish, edit or delete a post                                                             | Post published, edited or deleted                                                                                                           | Built (iteration 3)                                                                                              |
+| `StudentProfile` | Set learning preferences                                                                   | Learning preferences set                                                                                                                    | Built                                                                                                            |
+| `Booking`        | Book session, Provide joining details, Send message, Mark session as completed             | Session booked, Slot held, Booking confirmed, Mentor notified, Booking cancelled, Joining details provided, Message sent, Session completed | Built, except marking a session as completed (planned)                                                           |
+| `Payment`        | Start checkout, Retry checkout                                                             | Payment succeeded, Payment failed, Slot hold expired, New payment attempt started                                                           | Built                                                                                                            |
+| `Payout`         | Create payout, Mark payout as paid                                                         | Payout pending, Payout paid, Payout cancelled                                                                                               | Planned                                                                                                          |
+| `Review`         | Rate mentor                                                                                | Mentor rated                                                                                                                                | Built (iteration 3). Only bookings already marked completed can be reviewed, so it waits for session completion. |
+| `Refund`         | Request refund, Approve refund, Reject refund                                              | Refund requested, Refund approved, Refund rejected, Payment refunded                                                                        | Planned                                                                                                          |
+
+#### Policies
+
+Policies are the "when … then …" links on the board. The table shows which aggregate each one starts from and which one it acts on. A policy that stays inside one aggregate is a rule of that aggregate. A policy that crosses aggregates becomes a call between components in [section 3](#components).
+
+| Policy                                                                                                                                            | From                   | To                                     | Status                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------- | ---------------------------------------------- |
+| When a user is banned, refuse every request that needs a login                                                                                    | `User`                 | `User`                                 | Built                                          |
+| When onboarding is finished and the mentor is not banned, list the profile in search                                                              | `MentorProfile`        | `MentorProfile` (the mentor directory) | Built                                          |
+| When a session is booked, hold the slot for 10 minutes                                                                                            | `Booking`              | `Payment`                              | Built                                          |
+| When checkout starts, charge the service price plus the platform fee                                                                              | `Payment`              | `Payment`                              | Built (€1.50)                                  |
+| When payment succeeds, confirm the booking                                                                                                        | `Payment`              | `Booking`                              | Built                                          |
+| When a booking is confirmed, notify the mentor                                                                                                    | `Booking`              | `Booking` (the mentor's notice)        | Built. Notifying the student is planned (#32). |
+| When payment fails, let the student retry while the hold lasts                                                                                    | `Payment`              | `Payment`                              | Built                                          |
+| When the hold expires, release the slot and cancel the booking                                                                                    | `Payment`              | `Booking`                              | Built                                          |
+| Show joining details only to the student and mentor of a confirmed, paid booking                                                                  | `Booking`              | `Booking`                              | Built                                          |
+| Only the student and mentor of a paid booking can use its chat, and messages can be sent only while it is confirmed and the session has not ended | `Booking`              | `Booking`                              | Built                                          |
+| When a session is completed, create the mentor's payout                                                                                           | `Booking`              | `Payout`                               | Planned                                        |
+| When the refund window has closed, the payout can be paid                                                                                         | `Payout` (a time rule) | `Payout`                               | Planned                                        |
+| When the request is within 5 business days of the session's scheduled end, send it to an Admin                                                    | `Refund`               | `Refund`                               | Planned                                        |
+| When a refund is approved, refund the payment in Stripe and cancel the payout                                                                     | `Refund`               | `Payment`, `Payout`                    | Planned                                        |
+| When a refund is decided, notify the student and the mentor                                                                                       | `Refund`               | Notifications                          | Planned                                        |
+
+Three of the policies go back and forth between `Booking` and `Payment`. That is the main reason they are one component (see [Boundaries](#boundaries)).
+
+#### Business rules
+
+| Rule                                                                                                                                                                                                                                                                                                                                           | Where it applies | Status                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------- |
+| Booking a slot holds it for 10 minutes while the student pays. When the hold runs out, the slot is released.                                                                                                                                                                                                                                   | Booking, Payment | Built. A pending payment's `reservationExpiresAt` is 10 minutes after it was created.           |
+| A slot can have only one booking that is not cancelled.                                                                                                                                                                                                                                                                                        | Booking          | Built                                                                                           |
+| Every payment attempt is kept, and a retry adds a new attempt to the same booking.                                                                                                                                                                                                                                                             | Payment          | Built                                                                                           |
+| A mentor appears in search only after finishing onboarding, and not while banned.                                                                                                                                                                                                                                                              | MentorProfile    | Built                                                                                           |
+| Only the student and the mentor of a booking with a succeeded payment can see its joining details or use its chat. Joining details are shown while the booking is confirmed. Messages can be sent while the booking is confirmed and the session has not ended, and the history stays readable after that, also once the booking is completed. | Booking          | Built (iteration 3)                                                                             |
+| A booking can have at most one review, and only once it is completed and its payment has succeeded.                                                                                                                                                                                                                                            | Review           | Built (iteration 3)                                                                             |
+| A mentor gets an in-app notification when one of their bookings is paid. It is shown as unread until they open the session from it.                                                                                                                                                                                                            | Booking          | Built (iteration 3). Student notifications are planned (#32).                                   |
+| The student pays the service price plus a platform fee. The fee is a fixed €1.50 now (see [section 4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1)) and will become a percentage that an Admin sets (#62). This replaces the 70/30 split on the first board.                                                                     | Payment          | Built as €1.50. The percentage is planned.                                                      |
+| The mentor's payout is the service price agreed at booking, without the platform fee (#38, #39).                                                                                                                                                                                                                                               | Payout           | Planned                                                                                         |
+| Only the mentor marks a session as completed, and only after its scheduled end. Time passing alone does not complete a session (#26). Reviews and payouts both need a completed session.                                                                                                                                                       | Booking          | Planned                                                                                         |
+| A student can request a refund up to 5 business days after the session's scheduled end. A student who disputes a session uses this instead of a separate confirmation step.                                                                                                                                                                    | Refund           | Planned                                                                                         |
+| Mentor payouts are not automatic. Once the refund window has closed, an Admin pays the mentor outside the platform and marks the payout as paid, with the date and a reference.                                                                                                                                                                | Payout           | Planned. The `payment` table already has `payout_status`, `paid_out_at` and `payout_reference`. |
+
+#### Open questions
+
+- **Refund after payout:** what happens when a refund is approved but the mentor has already been paid? Paying out only after the refund window closes should prevent this in normal cases. It can still happen if an Admin pays early or makes an exception, and we have not decided whether the platform takes the loss or recovers the money from the mentor.
+
+#### How the rules shaped the domain model
+
+- **Booking** has a status (`PendingPayment`, `Confirmed`, `Completed`, `Cancelled`), because the board showed a booking that exists before it is paid for and can still be dropped. It keeps its own copy of the service title, duration and price, so the history shows what the student paid for even if the mentor later changes the service. The one-active-booking-per-slot rule is the reason a booking points at its slot.
+- **Payment** is one-to-many from Booking, because of the retry rule: failed and expired attempts are kept. The 10-minute hold lives on the payment as `reservationExpiresAt`, and the `Expired` status records a hold that ran out.
+- **Refund** is its own class, separate from Payment. It has its own lifecycle (requested, approved or rejected) and its own actor (the Admin), and it can only be requested within 5 business days of the session's scheduled end.
+- **Payout** is its own class too. It is created when the mentor marks a session as completed, its amount is the agreed service price without the platform fee, it is paid by hand by an Admin once the refund window has closed, and a refund can cancel it. That lifecycle is different from the student's payment, even though the database stores the payout columns on the `payment` table for now.
+
+#### Changes after feedback
+
+Compared with the Mural board, the FigJam board changes the following:
+
+- Every event is now in the past tense. "Search for Mentors" and "Viewing a Mentor's profile" became the events "Mentors searched" and "Mentor profile viewed", each with a command and a read model before it.
+- "Profile became searchable" is now an event. The policy before it says when this happens.
+- The payout command ("Create payout") now comes before the "Payout pending" event.
+- Registration and the profile flow now go through `User`, `MentorProfile` and `StudentProfile` aggregates. Registration has its own Accounts lane.
+- The lanes are grouped into core, supporting and generic subdomains, and an aggregate shared by several rows is drawn once, as a tall sticky.
+- The unlabelled arrows around the Session aggregate are gone. The session steps now sit on the `Booking` aggregate, which matches the domain model, and the only arrows left are labelled branches.
+- The open questions are on the board as red hotspot stickies.
+- The exported image is now high-resolution.
 
 ### 2.2. Domain model
 
@@ -69,6 +169,12 @@ classDiagram
     bookedTitle
     bookedDuration
     bookedPrice
+    joiningInstructions
+    meetingUrl
+  }
+  class BookingNotification {
+    createdAt
+    readAt
   }
   class BookingStatus {
     <<enumeration>>
@@ -90,14 +196,13 @@ classDiagram
     Expired
   }
   class Post {
-    <<planned>>
     title
-    content
-    publicationDate
+    body
+    publishedAt
+    updatedAt
   }
   class Message {
-    <<planned>>
-    text
+    body
     sentAt
   }
   class Review {
@@ -108,12 +213,26 @@ classDiagram
   class Refund {
     <<planned>>
     amount
-    date
+    requestedAt
+    decidedAt
+  }
+  class RefundStatus {
+    <<enumeration>>
+    Requested
+    Approved
+    Rejected
   }
   class Payout {
     <<planned>>
     amount
-    date
+    paidAt
+    reference
+  }
+  class PayoutStatus {
+    <<enumeration>>
+    Pending
+    Paid
+    Cancelled
   }
 
   User "1" -- "0..1" Student : acts as
@@ -133,10 +252,60 @@ classDiagram
   Mentor "1" -- "*" Post : publishes
   User "1" -- "*" Message : sends
   Booking "1" -- "*" Message : opens chat
+  Booking "1" -- "0..1" BookingNotification : announced by
+  Mentor "1" -- "*" BookingNotification : receives
   Booking "1" -- "0..1" Review : rated by
   Booking "1" -- "0..1" Refund : refunded by
   Booking "1" -- "0..1" Payout : paid out by
+  Refund --> RefundStatus : status
+  Payout --> PayoutStatus : status
+  Admin "0..1" -- "*" Refund : decides
+  Admin "0..1" -- "*" Payout : records
+
+  style User fill:#E6E6E6,color:#000
+  style Admin fill:#E6E6E6,color:#000
+  style Mentor fill:#A8DAFF,color:#000
+  style Service fill:#A8DAFF,color:#000
+  style AvailabilitySlot fill:#A8DAFF,color:#000
+  style Student fill:#B3EFBD,color:#000
+  style Booking fill:#FFE299,color:#000
+  style BookingStatus fill:#FFE299,color:#000
+  style Message fill:#FFE299,color:#000
+  style Payment fill:#FFD3A8,color:#000
+  style PaymentStatus fill:#FFD3A8,color:#000
+  style Payout fill:#D3BDFF,color:#000
+  style PayoutStatus fill:#D3BDFF,color:#000
+  style Refund fill:#FFB8A8,color:#000
+  style RefundStatus fill:#FFB8A8,color:#000
+  style Review fill:#B3F4EF,color:#000
+  style BookingNotification fill:#FFE299,color:#000
+  style Post fill:#FFD1E8,color:#000
 ```
+
+Each class is coloured by the aggregate it belongs to on the EventStorming board, so the classes with the same colour change together. `SubjectArea` is left white, because subject areas are a shared list used by both mentors and students.
+
+Key choices:
+
+- `Booking` is a class of its own, not an association class between `Student` and `Service`. It has its own status, payments, messages, review, refund and payout, which an association class cannot easily hold.
+- An active booking reserves its slot, and a slot can have only one active booking. The multiplicity is `0..1` because once a booking is cancelled, the mentor may delete the slot. The booking then keeps its own `scheduledAt` as the record of when the session was (`ON DELETE SET NULL` in `009_mentor_slot_management.sql`).
+- `Refund` and `Payout` are separate from `Payment`. They have a different actor (the Admin), happen at a different time (a refund up to 5 business days after the session, a payout only after that window closes) and have their own lifecycle. [Section 2.1](#how-the-rules-shaped-the-domain-model) explains this in more detail.
+- The filled diamonds are composition. A service, a slot or a payment cannot exist without the mentor or booking it belongs to. The other links are plain associations.
+
+How the names map to the [EventStorming board](#21-eventstorming-results):
+
+| Aggregate on the board | Colour | Classes in the domain model                                                                                                                                                                                                                                  |
+| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `User`                 | Grey   | `User`, and the `Admin` role (the Admin actor on the board)                                                                                                                                                                                                  |
+| `MentorProfile`        | Blue   | `Mentor`, `Service`, `AvailabilitySlot`                                                                                                                                                                                                                      |
+| `StudentProfile`       | Green  | `Student`                                                                                                                                                                                                                                                    |
+| `Booking`              | Yellow | `Booking` (with its joining details), `BookingStatus`, `Message` (the chat) and `BookingNotification` (the mentor's notice that the booking was paid). The board's session steps happen on the booking. Completing a session sets its status to `Completed`. |
+| `Post`                 | Pink   | `Post`                                                                                                                                                                                                                                                       |
+| `Payment`              | Orange | `Payment`, `PaymentStatus`                                                                                                                                                                                                                                   |
+| `Payout`               | Violet | `Payout`, `PayoutStatus`                                                                                                                                                                                                                                     |
+| `Refund`               | Red    | `Refund`, `RefundStatus`                                                                                                                                                                                                                                     |
+| `Review`               | Teal   | `Review`                                                                                                                                                                                                                                                     |
+
+The read models on the board (the mentor directory, the public mentor profile and the public mentor posts) are not domain classes. They are read-only views of `Mentor`, `Service`, `AvailabilitySlot`, `Review` and `Post`.
 
 Rules the diagram cannot show:
 
@@ -151,8 +320,10 @@ What changed since iteration 2:
 - A booking now keeps its own copy of the service title, duration and price. Mentors can edit or switch off a service later, and the booking history still has to show what the student actually paid for.
 - A booking can have more than one payment, and a payment can now be `Expired`. Since the checkout retries story (#24), failed and expired attempts are kept, and a retry adds a new attempt to the same booking. A pending attempt holds the slot for 10 minutes.
 - Students now have learning preferences (study level, budget, subjects they are interested in), from the student profile story (#20). Mentors have the fields from onboarding and profile editing, and must pick between 1 and 4 subjects.
+- `Refund` and `Payout` now have a status and an `Admin` who decides or records them, after we settled the refund and payout rules (see [section 2.1](#business-rules)). A refund is requested, then approved or rejected. A payout is pending, then paid, or cancelled by a refund. Payout's `paidAt` and `reference` match the `paid_out_at` and `payout_reference` columns the `payment` table already has. Its `payout_status` column only allows `pending` and `paid`, so `Cancelled` will need a migration.
 - A booking has at most one `Review`, and only a completed booking with a succeeded payment can be reviewed, from the session reviews story. A `UNIQUE` booking id enforces the limit, also for simultaneous submissions (`012_session_review.sql`).
-- `Post`, `Message`, `Refund` and `Payout` are marked «planned». They are still part of the domain, as the EventStorming board shows, but nothing in the code uses them yet. The `payment` table does have payout columns, but no code reads or writes them.
+- `Message`, `Post` and `BookingNotification` were built in iteration 3, from the chat (#29), free posts (#34, #35) and mentor notification (#33) stories. A booking also gained its joining details, `joiningInstructions` and `meetingUrl` (#27, #28). Messages are stored before they are sent live, and a retried message is never stored twice (`013_message.sql`).
+- `Refund` and `Payout` are still marked «planned». They are part of the domain, as the EventStorming board shows, but nothing in the code uses them yet. The `payment` table does have payout columns, but no code reads or writes them.
 
 #### Previous versions
 
@@ -162,41 +333,49 @@ The diagram above is the iteration 3 version. The version used in iterations 0 t
 
 ## 3. High level architecture
 
-This is the system as it runs at the end of iteration 3. The frontend is a React single page app, and the backend is one Express app split into feature modules (`backend/src/modules/*`). Both are deployed on Vercel, and the database is PostgreSQL on Neon (see [Deployment](deployment.md)). The dashed boxes are planned and not built yet.
+This is the system as it runs at the end of iteration 3. The frontend is a React single page app, and the backend is one Express app split into feature modules (`backend/src/modules/*`). Both are deployed on Vercel, and the database is PostgreSQL on Neon (see [Deployment](deployment.md)).
+
+The outermost box, drawn with an orange line and labelled "FEUP Connect: system boundary", is the boundary of the system. Everything inside it is FEUP Connect: our frontend, our backend and our database. The database runs on Neon, but it holds our data and only our backend uses it, so it is inside. The three kinds of users, Stripe and Pusher are outside: we do not build or run them, and we only talk to them. Pusher is a hosted service that delivers chat messages and notifications to the browser as soon as they are saved. Dashed boxes and arrows are planned and not built yet.
 
 ```mermaid
 flowchart LR
   studentActor(["Student"])
   mentorActor(["Mentor"])
   adminActor(["Admin"])
+  stripeApi{{"Stripe API<br/>test mode<br/>(external)"}}
+  pusherApi{{"Pusher<br/>live events<br/>(external)"}}
 
-  subgraph browser["Browser: React SPA"]
-    pages["Pages and components"]
-    authCtx["AuthProvider and RequireAuth<br/>current user, page guard"]
-    apiClient["API client<br/>api/client.ts"]
-    stripeJs["Stripe.js<br/>Payment Element"]
+  subgraph system["FEUP Connect: system boundary"]
+    direction LR
+
+    subgraph browser["Frontend: React SPA in the browser"]
+      pages["Pages and components"]
+      authCtx["AuthProvider and RequireAuth<br/>current user, page guard"]
+      apiClient["API client<br/>api/client.ts"]
+      stripeJs["Stripe.js<br/>Payment Element"]
+      pusherJs["Pusher client<br/>live chat and notices"]
+    end
+
+    subgraph server["Backend: Express app on Vercel"]
+      middleware["Middleware<br/>requireAuth, requireAdmin,<br/>parseBody, errorHandler"]
+      authMod["Auth<br/>register, login, logout, session"]
+      mentorsMod["Mentors<br/>onboarding, profile, services,<br/>slots, posts, public directory"]
+      studentsMod["Student profile"]
+      categoriesMod["Categories"]
+      bookingsMod["Bookings and payments<br/>checkout, retry,<br/>Stripe reconciliation"]
+      historyMod["Booking history<br/>student history, mentor sessions,<br/>joining details"]
+      reviewsMod["Reviews<br/>session rating and review"]
+      chatMod["Chat<br/>messages of a paid booking"]
+      notifyMod["Notifications<br/>mentor notices for paid bookings<br/>(student notices planned)"]
+      adminMod["Admin<br/>student and mentor lists"]
+
+      subgraph planned["Planned modules"]
+        payoutsMod["Payouts and refunds"]
+      end
+    end
+
+    db[("PostgreSQL<br/>Neon")]
   end
-
-  subgraph server["Backend: Express app on Vercel"]
-    middleware["Middleware<br/>requireAuth, requireAdmin,<br/>parseBody, errorHandler"]
-    authMod["Auth<br/>register, login, session, /api/me"]
-    mentorsMod["Mentors<br/>onboarding, profile, services,<br/>slots, public directory"]
-    studentsMod["Student profile"]
-    categoriesMod["Categories"]
-    bookingsMod["Bookings and payments<br/>checkout, retry,<br/>Stripe reconciliation"]
-    historyMod["Booking history<br/>student history, mentor sessions"]
-    adminMod["Admin<br/>student and mentor lists"]
-    reviewsMod["Reviews<br/>session rating and review"]
-  end
-
-  subgraph planned["Planned"]
-    chatMod["Chat"]
-    payoutsMod["Payouts and refunds"]
-    notifyMod["Notifications"]
-  end
-
-  db[("PostgreSQL<br/>Neon")]
-  stripeApi{{"Stripe API<br/>test mode"}}
 
   studentActor --> pages
   mentorActor --> pages
@@ -205,28 +384,93 @@ flowchart LR
   authCtx --> apiClient
   pages --> apiClient
   pages --> stripeJs
+  pages --> pusherJs
   stripeJs -- "confirm payment<br/>with client secret" --> stripeApi
+  pusherJs -- "subscribe to private channels:<br/>booking chats, mentor notices" --> pusherApi
   apiClient -- "HTTPS JSON,<br/>HttpOnly session cookie" --> middleware
-  middleware --> authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod & reviewsMod
-  bookingsMod -- "create, read, cancel<br/>PaymentIntents" --> stripeApi
-  authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & adminMod & reviewsMod --> db
+  middleware --> authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & reviewsMod & chatMod & notifyMod & adminMod
+  bookingsMod -- "create, read, cancel<br/>PaymentIntents (polling,<br/>no webhooks)" --> stripeApi
+  bookingsMod -- "paid booking:<br/>save a notice" --> notifyMod
   mentorsMod & historyMod -- "rating summary,<br/>review status" --> reviewsMod
-  bookingsMod -.-> chatMod & payoutsMod
-  payoutsMod -.-> notifyMod
+  chatMod & notifyMod -- "publish live<br/>events" --> pusherApi
+  authMod & mentorsMod & studentsMod & categoriesMod & bookingsMod & historyMod & reviewsMod & chatMod & notifyMod & adminMod --> db
+  bookingsMod -. "completed, paid booking<br/>is owed a payout" .-> payoutsMod
+  payoutsMod -. "payout and<br/>refund outcomes" .-> notifyMod
+  payoutsMod -. "refund a payment" .-> stripeApi
+  payoutsMod -.-> db
 
   classDef plannedStyle stroke-dasharray: 5 5
-  class chatMod,payoutsMod,notifyMod plannedStyle
+  class payoutsMod plannedStyle
+  style system fill:none,stroke:#d97706,stroke-width:4px
 ```
 
-How a booking is paid: the browser asks the backend to start a checkout. The backend creates a `pending_payment` booking and a payment attempt, creates a Stripe PaymentIntent, and returns its client secret. The browser confirms the payment directly with Stripe through Stripe.js, then asks the backend for the result. There are no webhooks: the backend reconciles pending attempts with Stripe inside the requests that read them, because serverless functions do not keep running between requests (`synchronizeStripePayments` in [`payments.ts`](../backend/src/modules/bookings/payments.ts)).
+#### Components
+
+| Component                    | Responsibility                                                                                                   | Key interactions                                                                                                                                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages and components         | Screens for students, mentors and admins                                                                         | Read the current user from AuthProvider. Call the backend through the API client. Show the Stripe Payment Element at checkout.                                                                                   |
+| AuthProvider and RequireAuth | Know who is signed in and keep signed-out users away from private pages                                          | Ask the backend for `/api/me` when the app loads                                                                                                                                                                 |
+| API client                   | The single place where the frontend calls the backend                                                            | Sends JSON over HTTPS with the session cookie. Turns error responses into one error shape.                                                                                                                       |
+| Stripe.js                    | Collects card details and confirms the payment                                                                   | Talks to Stripe directly with the client secret from the backend, so card data never reaches our servers                                                                                                         |
+| Pusher client                | Shows new chat messages and booking notices without reloading the page                                           | Subscribes to private Pusher channels: one per booking chat the user takes part in, and one per mentor for notices. The backend's chat module decides who may subscribe.                                         |
+| Middleware                   | Checks every request before it reaches a module: signed in, admin, valid body. Turns errors into JSON responses. | Runs in front of every module                                                                                                                                                                                    |
+| Auth                         | Registration, login, logout and the session cookie                                                               | Writes users and roles to the database. The middleware uses its session check, and the `/api/me` route (defined in `app.ts`) uses its role query.                                                                |
+| Mentors                      | Mentor onboarding, profile, services, availability slots, free educational posts and the public mentor directory | Reads and writes mentor, service, slot and post tables. Students and visitors read profiles and posts through it. Asks Reviews for each mentor's rating.                                                         |
+| Student profile              | Learning preferences (study level, budget, subjects)                                                             | Reads and writes the student table                                                                                                                                                                               |
+| Categories                   | The list of subject areas                                                                                        | Read by onboarding, profiles and search                                                                                                                                                                          |
+| Bookings and payments        | Starts a checkout, holds the slot, retries failed payments and keeps payment results in step with Stripe         | Creates and checks PaymentIntents with Stripe. Writes bookings and payments in one transaction. When a payment succeeds, saves the mentor's notice in the same transaction and asks Notifications to publish it. |
+| Booking history              | The student's bookings and payments, the mentor's upcoming and past sessions, and the joining details            | Reads bookings and payments written by Bookings and payments. Lets the mentor save joining details for a confirmed, paid booking. Asks Reviews which bookings are reviewed.                                      |
+| Reviews                      | One review per completed, paid booking, and each mentor's rating                                                 | Checks the booking before accepting a review. Read by Mentors and Booking history.                                                                                                                               |
+| Chat                         | The messages between the student and the mentor of a paid booking                                                | Checks the booking on every request. Saves each message, then publishes it to Pusher. Authorizes the browser's Pusher subscriptions.                                                                             |
+| Notifications                | The mentor's in-app notices for paid bookings, and marking them as read                                          | Its notices are saved by Bookings and payments. Publishes each one to Pusher. Notices for students are planned (#32).                                                                                            |
+| Admin                        | Lists of students and mentors for admins                                                                         | Only reachable through `requireAdmin`                                                                                                                                                                            |
+| PostgreSQL                   | Stores all of the system's data                                                                                  | Used only by backend modules                                                                                                                                                                                     |
+| Planned: Payouts and refunds | What is owed to each mentor, manual payout records, and refund requests and decisions                            | Will read completed, paid bookings, ask Stripe to refund a payment, and tell Notifications about the outcomes                                                                                                    |
+
+#### How the components match the EventStorming board
+
+Each backend component works on one or more aggregates from the [board](#aggregates). `Booking` is the largest aggregate, so its parts are handled by four components: Bookings and payments (the booking and its payments), Booking history (the joining details), Chat (the messages) and Notifications (the mentor's notice). All four check the same booking rules, which is why smell [6.2](#62-shotgun-surgery-the-booking-lifecycle-is-spread-out) matters.
+
+| Component                    | Aggregates                                                                               | Subdomain                        |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
+| Auth, Admin                  | `User`                                                                                   | Generic                          |
+| Mentors                      | `MentorProfile`, `Post`, and the mentor directory read model                             | Core                             |
+| Student profile              | `StudentProfile`                                                                         | Core                             |
+| Bookings and payments        | `Booking`, `Payment`                                                                     | Core                             |
+| Booking history              | The joining details of `Booking`. Otherwise a read model over `Booking` and `Payment`.   | Core (session steps: supporting) |
+| Categories                   | None. It serves the shared list of subject areas.                                        | Shared                           |
+| Chat                         | `Message`, part of `Booking`                                                             | Supporting                       |
+| Reviews                      | `Review`                                                                                 | Supporting                       |
+| Notifications                | `BookingNotification`, part of `Booking`. It reacts to the outcomes of other components. | Supporting                       |
+| Planned: Payouts and refunds | `Payout`, `Refund`                                                                       | Supporting                       |
+
+The [policies](#policies) on the board decide where components call each other. A policy inside one component's aggregates stays inside that component. For example, "when payment succeeds, confirm the booking" never leaves Bookings and payments. A policy that crosses components becomes a call between them:
+
+- "When a booking is confirmed, notify the mentor" stays inside the `Booking` aggregate: the notice is saved in the same transaction that confirms the booking. It still crosses components, because the Notifications module owns how notices are stored and delivered. So Bookings and payments calls Notifications (built).
+- "When a session is completed, create the mentor's payout" will be the call from Bookings and payments to Payouts and refunds.
+- "When a refund is approved, refund the payment in Stripe" will be the call from Payouts and refunds to Stripe.
+- "When a refund is decided, notify the student and the mentor" will be the call from Payouts and refunds to Notifications.
+
+The chat and joining-details rules ("only the student and mentor of a paid booking") are rules of the `Booking` aggregate. Chat and Booking history each check them against the booking before they answer.
+
+#### Boundaries
+
+**Why bookings and payments are one component.** A booking and its first payment attempt are created together, in one database transaction. The 10-minute slot hold is stored on the payment, and a payment's result decides the booking's status: when Stripe reports success or failure, the payment and the booking are updated in the same transaction (`finishAttempt` in `bookings.queries.ts`). These rules change together. Splitting them into two components would mean keeping two components in step across a boundary for every booking. Issue #78 goes further and gathers their status rules into one place.
+
+**Why payouts and refunds are their own component, and why the Admin does not use pgAdmin.** Payouts and refunds happen at a different time from checkout: a refund up to 5 business days after a session, and a payout only after that window closes (see [Business rules](#business-rules)). They have a different user (the Admin) and change for different reasons. So they get their own planned module, instead of growing Bookings and payments. The Admin will record payouts and decide refunds through screens in the app (#38). That way every change goes through the same checks: who is allowed to do it, valid dates and references, and never paying the same session twice. Editing the tables by hand in pgAdmin would skip all of those checks, which is why the iteration 0 diagram's pgAdmin link is gone.
+
+**Polling, not webhooks.** We intend to keep polling Stripe. The browser confirms a payment directly with Stripe, then asks the backend for the result. The backend checks pending attempts with Stripe inside the requests that read them (`synchronizeStripePayments` in [`payments.ts`](../backend/src/modules/bookings/payments.ts)). The backend runs as serverless functions on Vercel, which do not keep running between requests, and polling needs no public webhook endpoint or signature handling. The iteration 0 diagram showed a webhook, but we never built one.
 
 What changed since iteration 2:
 
-- The backend boxes now match the modules that actually exist in `backend/src/modules`. We also added the ones that were missing: student profile, categories, booking history and admin, along with an admin actor.
-- Chat, reviews, payouts and refunds, and notifications are now in a "planned" group. The old diagram showed them as if they were built.
+- The backend boxes now match the code in `backend/src/modules`. We also added the ones that were missing: student profile, categories, booking history (its own router inside the `bookings` folder) and admin, along with an admin actor.
+- The old diagram showed chat, reviews, payouts and refunds, and notifications as if they were built. Chat, reviews and mentor notifications were built in iteration 3 and are now drawn as normal modules, together with Pusher, the external service they use to deliver live events. Mentor posts live in the Mentors module and joining details in Booking history, so they did not need new boxes. Payouts and refunds are the only planned module left.
 - Stripe is drawn the way we actually use it: PaymentIntents, with Stripe.js in the browser. There is no redirect to a Stripe Checkout page and no webhook.
-- We removed Google Calendar / Meet, the email provider and pgAdmin, because nothing uses them yet. They can come back when chat, notifications or payouts are built.
+- We removed Google Calendar / Meet and the email provider, because nothing uses them. Mentors paste their own meeting link as joining details, and notifications are in-app only. We also removed pgAdmin, for the reason under [Boundaries](#boundaries).
 - The middleware has its own box now, since every module goes through it.
+- An outer box with an orange line now marks the boundary of the system, so it is clear what is FEUP Connect and what is outside (the users, Stripe and Pusher).
+- The planned module sits inside the backend, where it will run. Its dashed arrows are labelled, and it has a link to the database.
+- Each component's responsibility and key interactions are now described in a table, and the reasons for the component boundaries are written out.
 
 #### Previous versions
 
@@ -242,29 +486,58 @@ The diagram above is the iteration 3 version. The earlier versions are kept belo
 
 ## 4. Future change scenarios: coupling, cohesion, and design decisions
 
-### 4.1. Scenario 1: Hardcoded, duplicated commission fee (Iteration 1)
+A change scenario is a plausible future change to the product. We wrote one at the end of iteration 1 and one at the end of iteration 2. Iteration 3 covers the existing design patterns and code smells instead ([sections 5](#5-existing-design-pattern-instances) and [6](#6-existing-code-smells-and-possible-refactorings)). Each scenario looks at the parts of the code the change would touch, rates how they are coupled, and records the design we chose for the change and the options we rejected.
+
+We rate each coupling on three dimensions:
+
+- **Integration strength:** how much one part has to know about the other. From strongest to weakest: _intrusive_ (it uses the other part's internals), _functional_ (both implement the same business rule), _model_ (it depends on the other part's data model) and _contract_ (it only knows an agreed interface).
+- **Distance:** how far apart the two parts are in our code, from D1 to D5:
+  - D1: the same function.
+  - D2: the same file.
+  - D3: another module of the same program, for example two folders under `backend/src/modules`.
+  - D4: another top-level area of the same program, for example `backend/src/middleware` and `backend/src/modules`, or the code and its database migrations.
+  - D5: another program: the frontend and the backend, which are different runtimes and only talk over HTTP.
+- **Volatility:** how often the shared knowledge is expected to change, from V1 to V4:
+  - V1: never, once written.
+  - V2: rarely, with no change planned.
+  - V3: now and then, when a new feature touches it.
+  - V4: often (monthly or more), because it is a business rule that is still being decided, or part of the core subdomain.
+
+Strong coupling is fine at a short distance, and a long distance is fine with weak coupling. The combination to watch is **strong, distant and volatile**.
+
+| Scenario                                                                                                       | Written            | Decision                                                                           | Status                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1) A platform fee written twice                    | End of iteration 1 | A backend pricing module owns the fee, and the frontend only shows what it returns | Planned in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62) |
+| [4.2](#42-scenario-2-mentor-search-that-runs-entirely-in-the-browser-iteration-2) Mentor search in the browser | End of iteration 2 | Search, filters and pagination move into one backend query                         | Planned in [#63](https://github.com/MESW-LES-2627/les-project-group-10/issues/63) |
+
+### 4.1. Scenario 1: A platform fee written twice (Iteration 1)
 
 #### Change scenario and design context
 
-Right now, the application charges a fixed commission of 1.50 Euros on every booking. This is implemented independently in two places: the backend calculates the final charge sent to Stripe by adding the fixed amount of 1.50 Euros to the session price, while the frontend holds its own fixed amount value of 1.50 Euros that it renders during the checkout preview.
+Every booking costs the student the service price plus a fixed €1.50 platform fee. The rule is written twice, with nothing connecting the two copies:
 
-The plausible future change is that the applications changes this fixed fee to a percentage based commission that admins can configure and change anything, for example taking 12% of the session price, adjustable from a settings screen. This is more realistic and less rigid.
+- The backend adds `PLATFORM_FEE_CENTS = 150` to the service price in `createPendingBooking` ([`bookings.queries.ts`](../backend/src/modules/bookings/bookings.queries.ts)). That total is what Stripe charges.
+- The frontend has its own `PLATFORM_FEE = 1.5` in [`lib/booking.ts`](../frontend/src/lib/booking.ts). It uses it to work out the total, and the booking panel shows it in the checkout preview (`BookingPanel.tsx`).
+
+The plausible change is issue [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62): an Admin sets the fee as a percentage of the session price, for example 12%, on a settings screen, and can change it without a new release. The issue also says that the preview must match what Stripe charges, and that a booking paid before a change keeps showing the fee charged at the time. Two rules from [section 2.1](#business-rules) also apply: the fee is added on top of the service price, and the mentor's payout is the agreed service price without the fee (#38, #39).
+
+The change would touch `createPendingBooking`, the booking panel and `lib/booking.ts` in the frontend, a new settings screen with somewhere to store the rate, and, later, the payout amounts of #38.
 
 #### Coupling and cohesion analysis
 
-| Relationship | Integration strength | Evidence for strength                                                                                                                                                               | Distance | Evidence for distance                                                                                                                                              | Volatility | Evidence for volatility                                                                                                                     |
-| ------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| A            | Functional coupling  | Both the frontend preview and the backend logic independently handle the same commission rule, neither depends on the other's internals, but both share the same business knowledge | D5       | The frontend and the backend service are different runtimes and different programming languages entirely, further apart than any package split within one codebase | V4         | Under the proposed change, the commission becomes admin configurable and is expected to change maybe monthly                                |
-| B            | Model coupling       | The function that creates a pending booking reads and depends on the structure of the stored session price record directly                                                          | D2       | The price is read and the charge is computed within the same file and the same module                                                                              | V2         | The mechanism of reading the price and computing a charge is itself stable, only the externally configured rate value it references changes |
-| C            | Model coupling       | A straightforward implementation would have the booking module query the settings table directly, requiring it to know that table's schema                                          | D4       | This setting would live in a new, separate top level module, distinct from the booking module                                                                      | V4         | The entire purpose of this feature is to let administrators change the commission rate frequently, expected approximately monthly           |
+| Relationship | Integration strength | Evidence for strength                                                                                                                                                       | Distance | Evidence for distance                                                                                                          | Volatility | Evidence for volatility                                                                                                                     |
+| ------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| A            | Functional coupling  | Both the frontend preview and the backend logic independently handle the same fee rule. Neither depends on the other's internals, but both hold the same business knowledge | D5       | The frontend and the backend are separate programs that run in different places (the browser and the server) and share no code | V4         | Under the proposed change, the fee becomes a percentage an Admin sets, expected to change about monthly                                     |
+| B            | Model coupling       | The function that creates a pending booking reads and depends on the structure of the stored session price record directly                                                  | D2       | The price is read and the charge is computed within the same file and the same module                                          | V2         | The mechanism of reading the price and computing a charge is itself stable, only the externally configured rate value it references changes |
+| C            | Model coupling       | A straightforward implementation would have the booking module query the settings table directly, requiring it to know that table's schema                                  | D3       | The setting would live in a new module under `backend/src/modules`, separate from the booking module                           | V4         | The entire purpose of this feature is to let administrators change the fee often, expected approximately monthly                            |
 
-**Relationship A: Commission preview**
+**Relationship A: Fee in the checkout preview**
 
 Classification: Functional coupling / D5 / V4
 
-Both the frontend and the backend need knowledge of the commission rule. This is therefore more than simply knowing an interface or sharing a domain data structure. The shared knowledge is highly volatile, and the coupling is also very distant: the two locations are not just in different packages but in different runtimes and languages entirely.
+Both the frontend and the backend need to know the fee rule. This is therefore more than simply knowing an interface or sharing a domain data structure. The shared knowledge is highly volatile, and the coupling is also very distant: the two copies are not just in different modules but in different programs.
 
-Assessment: This is not well balanced and deserves design attention. The combination of functional knowledge, large distance, and high volatility means a frequently changing business rule can easily become inconsistent across the system. If an admin changes the commission from twelve percent to fifteen percent, one implementation could be updated while the other remains unchanged.
+Assessment: This is not well balanced and deserves design attention. The combination of functional knowledge, large distance, and high volatility means a frequently changing business rule can easily become inconsistent across the system. If an Admin changes the fee from 12% to 15%, one implementation could be updated while the other remains unchanged.
 
 **Relationship B: Fee calculation**
 
@@ -274,29 +547,56 @@ The checkout function depends on the structure of the stored session price, whic
 
 Assessment: This is an appropriately balanced coupling. The coupling is local, and the knowledge involved is stable. There is no pressing reason to redesign this relationship on its own.
 
-**Relationship C: Commission configuration**
+**Relationship C: Fee rate configuration**
 
-Classification: Model coupling / D4 / V4
+Classification: Model coupling / D3 / V4
 
-If implemented naively, the booking module would understand the structure of the settings table directly, which is more than simply calling a function and receiving a rate. The shared knowledge is distant, since this setting would live in its own module, and highly volatile, since frequent administrator changes are the entire point of the feature.
+If implemented naively, the booking module would understand the structure of the settings table directly, which is more than simply calling a function and receiving a rate. The shared knowledge sits in another module, and it is highly volatile, since frequent administrator changes are the entire point of the feature.
 
-Assessment: This is not well balanced and warrants deliberate design attention before it is even built. Since distance and volatility are both fixed by the nature of the feature, the only dimension available to improve is integration strength — this relationship should be designed as contract coupling from the outset rather than model coupling.
+Assessment: This is not well balanced and needs a deliberate design before it is built. Distance and volatility are both fixed by the nature of the feature, so the only dimension left to improve is integration strength. This relationship should be designed as contract coupling from the start, not model coupling.
 
 Cohesion here means keeping strongly coupled, volatile, shared knowledge at a short distance rather than scattered apart.
 
-Relationship A is not cohesive: the commission rule is strongly coupled and highly volatile, yet it is split across the greatest possible distance. The same kind of knowledge sharing can be well designed when kept within one package at a short distance, as Relationship B shows, here it is simply placed badly.
+Relationship A is not cohesive: the fee rule is strongly coupled and highly volatile, yet it is split across the greatest possible distance. The same kind of knowledge sharing can be well designed when it is kept in one module at a short distance, as Relationship B shows. Here it is simply in the wrong place.
 
-Fixing Relationship A is properly a cohesion fix, not merely a decoupling fix. Collapsing the rule into a single module relocates the volatile knowledge back to one place, turning a relationship that was not cohesive into one that is.
+So fixing Relationship A is a cohesion fix, not only a decoupling fix. Bringing the rule into a single module moves the volatile knowledge back to one place.
 
-At the level of business domain analysis, commission and platform fee rules form a set of interrelated use cases in their own right, matching the definition of a business subdomain. This knowledge currently has no home of its own, it is split between the booking subdomain and the frontend. It is arguably a candidate for a core subdomain if commission strategy becomes a genuine business differentiator, rather than an incidental detail living inside booking. Giving it an explicit bounded context — a dedicated module with its own language such as "commission rate," "platform fee," and "net payout" is the natural counterpart to the coupling fix above.
+At the level of the business domain, the fee rules (what the student pays, what the platform keeps, what the mentor is owed) form a small set of related use cases inside the core subdomain, booking and payment (see [Subdomains](#subdomains)). Today they have no home of their own: they are split between the booking module and the frontend. Giving them a dedicated module, with its own words such as "fee rate", "platform fee", "quote" and "payout amount", is the natural counterpart to the coupling fix above.
 
 #### Alternatives, decision, and consequences
 
-I would introduce a single backend feature responsible for pricing that owns the commission rule end to end, one function that calculates the charge a student pays, and one function that calculates the payout owed to the mentor, both reading the commission rate from a dedicated pricing subdomain's own storage.
+We considered four options.
 
-The booking feature would call this service instead of owning the calculation itself, converting Relationship B from model coupling toward contract coupling. The frontend would stop hardcoding its own fixed commission value, the checkout page would only display the breakdown already computed by the backend and returned through the checkout response, converting Relationship A from functional coupling to plain data coupling. The distance between frontend and backend remains unavoidably large, but what crosses that distance is now just numbers, not a duplicated business rule. The administrator settings screen would read and write the commission rate only through the pricing module's own interface, never by reaching directly into the booking module's internals, choosing contract coupling for Relationship C from the start instead of the naive model coupling shown above.
+| Option                                                                                                            | Effect on strength, distance and volatility                                                                                                                                 | Cost                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) Do nothing: the frontend and the backend each read the rate from the settings and work out the fee themselves | Relationship A stays functional at D5, and the rule becomes V4. Relationship C is model coupling.                                                                           | Cheapest now. Two copies of the percentage maths can round differently, so the preview could disagree with what Stripe charges, which #62 forbids. |
+| (b) Put the fee rule in a package shared by the frontend and the backend                                          | Removes the copy, but the rate is now data in the database, so the frontend still has to fetch it and compute with it. Relationship A stays functional, only better hidden. | A shared workspace package and build setup, which we do not have.                                                                                  |
+| (c) The booking module reads the settings table and computes the fee itself                                       | Fixes the frontend copy only if the backend also returns the fee. Relationship C is model coupling at D3 and V4.                                                            | Small now, but every change to how the rate is stored also changes the booking module.                                                             |
+| (d) A backend pricing module owns the rule, and the frontend only shows the numbers it returns (chosen)           | A goes from functional coupling to plain data crossing D5. B and C become contract coupling. Volatility stays V4 but is kept in one module.                                 | One new module, and the preview needs the quote from the backend before checkout.                                                                  |
 
-This is better balanced rather than simply "more decoupled" because the distance in Relationship A cannot be reduced, frontend and backend will always be separate runtimes, so the redesign does not try to fight distance. Instead, it collapses the volatile, strongly shared knowledge into a single place, restoring cohesion, and it deliberately selects the weakest available integration strength for Relationship C, whose distance and volatility cannot be lowered. When volatility and distance are fixed, integration strength is the only lever left worth spending design effort on.
+**Decision: option (d).** A new `pricing` module in `backend/src/modules` owns everything about the fee:
+
+- `quote(servicePriceCents)` returns `{ servicePriceCents, feeCents, totalCents }`. The rounding rule (to the nearest cent) is written once, here.
+- `payoutFor(booking)` returns what the mentor is owed: the agreed service price, without the fee (#38).
+- The fee rate is stored in a settings table that only `pricing` reads or writes. The Admin settings screen of #62 changes it through the pricing module's own route, never through the booking module.
+
+`createPendingBooking` calls `quote` instead of adding `PLATFORM_FEE_CENTS` itself. This is the `chargeFor(service)` step proposed in smell [6.4](#64-long-method-creatependingbooking). The payment stores the `feeCents` it actually charged, so a booking paid before a change keeps showing its old fee. The frontend drops `PLATFORM_FEE`. The booking panel shows the breakdown that the backend returns with each service, and the checkout page shows the one returned by the checkout response.
+
+**Why this is better balanced, not only more decoupled.** The distance in Relationship A cannot be reduced: the frontend and the backend will always be separate programs. So the design does not try to fight distance. It moves the volatile, strongly shared knowledge into one place, which restores cohesion. For Relationship C, whose distance and volatility are both fixed, it chooses the weakest integration strength available. When distance and volatility cannot change, integration strength is the only thing left worth spending design effort on.
+
+**Costs and risks.**
+
+- One more module, and one more call during checkout.
+- The services in the mentor profile response need a quote each, so the API response changes and the frontend tests that check the fee must change with it.
+- The payment needs a new column for the fee it charged, so this comes with a migration. Existing payments get `150` (€1.50), the fee they were actually charged.
+- Changing the rate while a student is already in checkout: the pending payment keeps the quote it was created with, so the student pays what they were shown.
+
+**When to revisit.**
+
+- The fee starts to depend on more than the price, for example a lower fee for FEUP students or a promotion. `quote` would then take more input, and the different fee rules could become strategies inside the pricing module.
+- The payout rule changes so that the platform takes its share from the mentor instead of on top, like the 70/30 split on the first EventStorming board. Only `payoutFor` and `quote` would change. The booking module and the frontend would not.
+
+**Status (6 December 2026).** Not built. It is planned in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), which describes the settings screen and the percentage. Its acceptance criteria and design notes follow this decision: each payment stores the fee it charged, a student already in checkout pays the total they were shown, and the payout excludes the fee. Smell [6.4](#64-long-method-creatependingbooking) ([#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80)) is best done in the same pull request, since both change `createPendingBooking`.
 
 ### 4.2. Scenario 2: Mentor search that runs entirely in the browser (Iteration 2)
 
@@ -356,10 +656,10 @@ At the level of business domain analysis, matching a student with the right ment
 
 #### Alternatives, decision, and consequences
 
-I considered three options.
+We considered three options.
 
 1. **Keep search in the browser, but fix it.** Make the language filter compare names, remove the hardcoded price defaults, hide the rating filter until reviews exist, and return a smaller list. This is the cheapest option and fixes today's bugs. However, it does not support pagination or ranking, and Relationships A and B stay as they are.
-2. **Use a dedicated search engine (Meilisearch, Elasticsearch or Algolia).** This would give typo tolerance and better ranking. I rejected it for now: it adds another service to run, and the index has to be kept in sync with PostgreSQL. That sync would create a new distant, volatile coupling, which is too much for FEUP's scale. It could be reconsidered if relevance ranking becomes a real differentiator.
+2. **Use a dedicated search engine (Meilisearch, Elasticsearch or Algolia).** This would give typo tolerance and better ranking. We rejected it for now: it adds another service to run, and the index has to be kept in sync with PostgreSQL. That sync would create a new distant, volatile coupling, which is too much for FEUP's scale. It could be reconsidered if relevance ranking becomes a real differentiator.
 3. **Move search into a backend query (chosen).** The backend owns the search criteria, filtering, ranking and pagination, and the frontend only sends the criteria and shows the results.
 
 Under the chosen design, `GET /api/mentors` would accept the search criteria as validated query parameters (`q`, `subjects`, `languages`, `priceMin`, `priceMax`, `sort`, `page`, `pageSize`) and run a single SQL query.
@@ -380,255 +680,446 @@ The consequences are not all positive:
 
 This is better balanced, not just more decoupled. The frontend and backend distance does not change, but what crosses it changes from a whole domain model plus the rules applied to it, to a small set of criteria going out and a small read model coming back. The search rules, the most likely part of the product to change, now live in one place next to the data they search. The reuse in Relationship C, which was already balanced, is left alone.
 
+**Status (6 December 2026).** Not built. It is planned in [#63](https://github.com/MESW-LES-2627/les-project-group-10/issues/63), which follows this decision. Since this scenario was written, iteration 3 fixed the three problems listed above, all of them in the frontend:
+
+- the price filter now runs from €0 to €50 or more ([#69](https://github.com/MESW-LES-2627/les-project-group-10/pull/69))
+- the language filter compares language names
+- the rating filter uses real ratings, now that reviews exist ([#65](https://github.com/MESW-LES-2627/les-project-group-10/pull/65), [#66](https://github.com/MESW-LES-2627/les-project-group-10/pull/66))
+
+Each fix added another frontend copy of knowledge the backend owns: a starting list of languages (`BASE_LANGUAGES`) and a fixed price range. So Relationship B is unchanged. The directory has also become more expensive: `findPublicMentor` now runs five queries per mentor instead of three, because profiles gained posts and reviews. The decision still stands. Only the step in #63 that hides the rating filter is no longer needed.
+
 ## 5. Existing design pattern instances
 
-We found three design patterns in the code: Strategy, Adapter and Proxy.
+We found three design patterns in the code: Strategy, Adapter and Chain of Responsibility. Each one was introduced to solve a problem we hit while building a user story, and each section starts from that problem.
+
+Code links point to commit [`b3fdc7c`](https://github.com/MESW-LES-2627/les-project-group-10/tree/b3fdc7c1e77f94215255cc3888de906f1f427c0e) on `develop`, so the line numbers stay valid. Links marked "before" point to the code as it was just before the pattern was introduced.
+
+**Changes in iteration 3** (the [`iter-3`](https://github.com/MESW-LES-2627/les-project-group-10/tree/iter-3) release). All three patterns are still in place. Some numbers grew:
+
+- The adapter (5.2) now serves 14 resource modules instead of 10. Pusher's own traffic does not go through it, because `pusher-js` manages its own connection ([`lib/pusher.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/frontend/src/lib/pusher.ts#L20-L27)).
+- `requireAuth` now appears 41 times in the route files instead of 26 (5.3).
+
+One new route breaks the single error format of 5.3. The chat router answers its `400`, `403` and `409` errors with `{ error: '...' }` instead of throwing an `HttpError` ([`chat/routes.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/backend/src/modules/chat/routes.ts#L43-L87)), so the frontend adapter cannot read a code or field messages from them. Both were added in the chat story (#71): the chat error answers in [`7bd202d`](https://github.com/MESW-LES-2627/les-project-group-10/blob/7bd202d/backend/src/modules/chat/routes.ts#L22-L56) and the Pusher client in [`7bd202d`](https://github.com/MESW-LES-2627/les-project-group-10/blob/7bd202d/frontend/src/lib/pusher.ts#L20-L27).
+
+Our code is TypeScript written mostly with functions and React components, not class hierarchies. The figures use one convention for this: a function type is drawn as an interface, and a function or component that plays a role is drawn as a class with that role as its stereotype.
 
 ### 5.1. One registration flow for two kinds of account: Strategy
 
 #### Problem in context
 
-A person can sign up as a student or as a mentor. Both flows do almost the same thing: hash the password, insert the user, create the role row in the same transaction, turn a duplicate email into a `409`, and log the user in. The only step that differs is which role row gets created.
+The first version of the authentication system had one route, `POST /api/auth/register`, which did everything inline: validate the input, hash the password, insert the user, turn a duplicate email into a `409`, and set the session cookie ([before, `auth.routes.ts` lines 20 to 39](https://github.com/MESW-LES-2627/les-project-group-10/blob/a1c8b7e6788b449b9eda5ebee858896195c54b65/backend/src/modules/auth/auth.routes.ts#L20-L39)). It created a `user` row and nothing else.
 
-We did not want two copies of the same flow, because a fix in one (for example, how duplicate emails are reported) would easily be missed in the other. We also did not want one flow full of `if (role === 'mentor')` checks, because every new kind of account would add another branch.
+Then the authentication story ([#2](https://github.com/MESW-LES-2627/les-project-group-10/issues/2)) needed two kinds of account. A student needs a `student` row and a mentor needs a `mentor` row, and in both cases the role row must be created in the same transaction as the user. Otherwise a failure halfway leaves a user with no role, who can log in but cannot use anything.
+
+So the design question was how to support two registrations that are identical except for one step, without copying the duplicate email handling, the transaction and the login step into a second route.
 
 #### The pattern: selection and implementation
 
-**Pattern and rationale.** Strategy fits because the flow is the same and only one step changes, and that step can be swapped as a whole. The flow becomes the context, and the step that differs becomes a strategy passed in by whoever calls it. The context never asks which strategy it got.
+**Pattern and rationale.** Strategy fits because what varies is one well defined step, "create the role row for this new user", and the steps around it never change. The shared flow becomes the context. The step that varies becomes a strategy that each route passes in, so the context never checks which kind of account it is creating.
+
+**Source code.** Introduced in commit [`cd245db`](https://github.com/MESW-LES-2627/les-project-group-10/blob/cd245db/backend/src/modules/auth/auth.routes.ts#L31-L57), together with mentor registration.
 
 **Mapping to the implementation.**
 
-| Pattern role      | Concrete implementation                                                                                 | Explanation                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Context           | [`registerWithRole`](../backend/src/modules/auth/auth.routes.ts#L31-L57) in `auth.routes.ts`            | Runs the whole registration flow and calls the strategy for the one step that differs.        |
-| Strategy          | The `createRole: (client: PoolClient, userId: string) => Promise<void>` parameter of `registerWithRole` | Our strategies are functions, so this function type plays the role of the strategy interface. |
-| Concrete strategy | [`insertStudent`](../backend/src/modules/auth/auth.queries.ts#L28-L30) in `auth.queries.ts`             | Inserts a `student` row.                                                                      |
-| Concrete strategy | [`insertMentor`](../backend/src/modules/auth/auth.queries.ts#L33-L35) in `auth.queries.ts`              | Inserts a `mentor` row with an empty bio. The rest is filled in during onboarding.            |
-| Client            | The [student and mentor registration routes](../backend/src/modules/auth/auth.routes.ts#L59-L67)        | Each route validates its own input and picks the strategy.                                    |
+| Pattern role      | Concrete implementation                                                                                                                                                                                                                        | Explanation                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Context           | [`registerWithRole(res, input, createRole)`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.routes.ts#L30-L57)                                              | Hashes the password, opens a transaction, inserts the user, calls the strategy, maps a duplicate email to `409`, and sets the session cookie. |
+| Strategy          | The `createRole: (client: PoolClient, userId: string) => Promise<void>` parameter ([line 34](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.routes.ts#L34)) | The contract every strategy must meet. It receives the open transaction, so the role row is committed or rolled back together with the user.  |
+| Concrete strategy | [`insertStudent`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.queries.ts#L28-L30)                                                                        | Inserts a `student` row.                                                                                                                      |
+| Concrete strategy | [`insertMentor`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.queries.ts#L32-L35)                                                                         | Inserts a `mentor` row with an empty bio. The profile is filled in later, during mentor onboarding.                                           |
+| Client            | [The two registration routes](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.routes.ts#L59-L67)                                                             | Each route validates its input and passes its strategy to the context.                                                                        |
 
 **Illustration:**
 
-```ts
-// auth.routes.ts: the context
-async function registerWithRole(
-  res: Response,
-  input: RegisterInput,
-  createRole: (client: PoolClient, userId: string) => Promise<void>,
-) {
-  const passwordHash = await hashPassword(input.password);
-  // ...
-  user = await withTransaction(async (client) => {
-    const created = await insertUser(client, input.username, input.email, passwordHash);
-    await createRole(client, created.id);
-    return created;
-  });
-  // ...
-}
-
-// auth.queries.ts: the two concrete strategies
-export async function insertStudent(client: PoolClient, userId: string): Promise<void> {
-  await client.query('INSERT INTO student (user_id) VALUES ($1)', [userId]);
-}
-
-export async function insertMentor(client: PoolClient, userId: string): Promise<void> {
-  await client.query("INSERT INTO mentor (user_id, bio) VALUES ($1, '')", [userId]);
-}
+```mermaid
+classDiagram
+  direction LR
+  class authRouter {
+    <<Client>>
+    +post register(req, res)
+    +post registerMentor(req, res)
+  }
+  class registerWithRole {
+    <<Context>>
+    +registerWithRole(res, input, createRole) Promise~void~
+  }
+  class CreateRole {
+    <<interface>>
+    +call(client: PoolClient, userId: string) Promise~void~
+  }
+  class insertStudent {
+    <<Concrete strategy>>
+    +insertStudent(client, userId) Promise~void~
+  }
+  class insertMentor {
+    <<Concrete strategy>>
+    +insertMentor(client, userId) Promise~void~
+  }
+  authRouter ..> registerWithRole : calls
+  authRouter ..> insertStudent : passes for /register
+  authRouter ..> insertMentor : passes for /register-mentor
+  registerWithRole --> CreateRole : calls inside the transaction
+  CreateRole <|.. insertStudent
+  CreateRole <|.. insertMentor
 ```
+
+_Figure 5.1. Strategy in registration. The routes choose the strategy; `registerWithRole` only knows the `CreateRole` contract._
+
+In a class based language, `CreateRole` would be an interface with one method and each strategy a class implementing it. Here each strategy has one operation and no state, so a function is enough, and TypeScript checks that both functions match the `CreateRole` type.
 
 #### Consequences and alternatives
 
-The registration flow is written once, so a fix to it applies to both kinds of account. Adding a new kind of account would mean one more strategy function and one more route, without touching `registerWithRole`. The strategies are plain functions and not classes, which keeps the code short, but it also means there is no named interface to look up: you find the strategy by reading the parameter type.
+**What it gave us.**
 
-We had two other options. The first was two separate route handlers, one per role. That is simpler to read at first, but the duplicate email handling and the login step would be copied. The second was one handler with a `role` field and an `if` inside. That works with two roles, but it mixes the role logic into the shared flow and grows with every new role.
+- _The registration rules are written once._ Duplicate email handling, the transaction and the automatic login are in one function. When mentor registration was added, the existing student route shrank to one line ([`registerWithRole(res, input, insertStudent)`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.routes.ts#L61)).
+- _No half created accounts._ The strategy runs inside the same transaction as the user insert, so a failed role insert rolls back the user too. Both kinds of account get this guarantee without either strategy having to handle it.
+
+**What it cost.**
+
+- _A small amount of indirection._ To see what `/register-mentor` does, a reader has to follow `insertMentor` into `auth.queries.ts`.
+- _It is marginal with two roles._ Admins are not created through registration (they are added directly in the database), so the number of strategies has stayed at two. The pattern pays off mainly by keeping the shared flow in one place, not by the number of variants.
+
+**Alternatives we considered.**
+
+|                                                    | Strategy (chosen)                            | One route per role, each with the full flow | One route with a `role` field and an `if` |
+| -------------------------------------------------- | -------------------------------------------- | ------------------------------------------- | ----------------------------------------- |
+| Changing the shared flow (e.g. email verification) | One place                                    | Two routes, easy to update only one         | One place                                 |
+| Adding a kind of account                           | New function and route; flow unchanged       | Third copy of the flow                      | New branch inside the shared flow         |
+| Where the role specific SQL lives                  | `auth.queries.ts`, next to the other queries | Inside each route                           | Inside the shared flow, behind the `if`   |
+| Reading the code                                   | Two files                                    | One file per route                          | One function                              |
+
+The `if` version is the credible competitor, and today it would work almost as well: both roles now use the same input schema ([`registerMentorSchema = registerSchema`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/auth/auth.schemas.ts#L14)). When the pattern was introduced, mentor sign up still took a different input, so the step that varied was passed in as [a small function](https://github.com/MESW-LES-2627/les-project-group-10/blob/cd245db9b96126dd7f65db8398b71e43b8891251/backend/src/modules/auth/auth.routes.ts#L66). We kept Strategy because it keeps the role specific SQL in `auth.queries.ts` and keeps the routes as one line each, and because the role step must run inside the transaction, which the `createRole` contract makes explicit. The difference is small, and we would not add this pattern today for two roles if it were not already there.
 
 ### 5.2. Talking to the backend from the frontend: Adapter
 
 #### Problem in context
 
-The pages want to call the backend like a normal async function: ask for a mentor and get back a typed object, or get an error they can show to the user. The browser's `fetch` does not work like that:
+Before the authentication story, the frontend had one helper, `apiGet`, and an `ApiError` that carried only the HTTP status ([before, `client.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/a1c8b7e6788b449b9eda5ebee858896195c54b65/frontend/src/api/client.ts#L1-L28)). That was enough for reading data, but not for forms.
 
-- `fetch` only fails on network errors. A `400` or `409` still counts as success, so every caller would have to check `response.ok` by hand.
-- The backend sends errors as `{ error: { code, message, fields } }`. Forms need `fields` to show a message next to the right input.
-- Every page would otherwise repeat the JSON headers, the body encoding and the special case for `204 No Content`.
+The sign up form needed to send `POST` requests and show the backend's errors next to the right input. The backend returns every error as `{ error: { code, message, fields } }`, produced by its `HttpError` class, and a duplicate email comes back as `409` with `fields.email` set. The browser's `fetch` does not fit this: it only rejects on network failures, so a `400` or `409` arrives as a normal response, and the error body has to be read and parsed by hand.
+
+Every page that submits a form would have needed the same checks of `response.ok`, the same parsing of the error body and the same handling of `204 No Content`. Each copy could handle errors slightly differently.
 
 #### The pattern: selection and implementation
 
-**Pattern and rationale.** Adapter fits because the interface we have (`fetch` plus the backend's error format) is not the interface the pages need, and we did not want every page to do the conversion itself. One adapter does the conversion, and the rest of the frontend only sees the interface it wants.
+**Pattern and rationale.** Adapter fits because we have an interface that works but does not match what callers need. `fetch` plus the backend's JSON error body is the adaptee. The pages want a function that resolves with typed data or rejects with a typed error that already holds the field messages. One adapter does the conversion, and nothing else in the frontend calls `fetch`.
+
+**Source code.** Introduced in commit [`cd245db`](https://github.com/MESW-LES-2627/les-project-group-10/blob/cd245db/frontend/src/api/client.ts#L37-L56), the same authentication commit, when sign up and log in needed `POST` and field errors.
 
 **Mapping to the implementation.**
 
-| Pattern role | Concrete implementation                                                                                                                                                           | Explanation                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Target       | [`apiGet`, `apiPost`, `apiPut`, `apiPatch`, `apiDelete`](../frontend/src/api/client.ts#L58-L76) and [`ApiError`](../frontend/src/api/client.ts#L7-L24) in `api/client.ts`         | What callers expect: a promise that resolves with typed data, or rejects with an `ApiError`.        |
-| Adaptee      | The browser's `fetch` and the backend's JSON error body                                                                                                                           | The interface we actually have.                                                                     |
-| Adapter      | [`request`](../frontend/src/api/client.ts#L37-L56) in `api/client.ts`                                                                                                             | The only function in the frontend that calls `fetch`. It turns failed responses into an `ApiError`. |
-| Client       | Resource modules such as [`api/mentors.ts`](../frontend/src/api/mentors.ts#L142), and pages such as [`MentorSlotsPage`](../frontend/src/pages/dashboard/MentorSlotsPage.tsx#L151) | They call the target functions and read `error.fields` to show form errors.                         |
+| Pattern role | Concrete implementation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Explanation                                                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target       | [`apiGet`, `apiPost`, `apiPut`, `apiPatch`, `apiDelete`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/client.ts#L58-L76)                                                                                                                                                                                                                                                                                                                                                                                               | What callers use: each returns `Promise<T>` with the parsed body, or rejects with `ApiError`.                                                           |
+| Adapter      | [`request<T>(method, url, body)`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/client.ts#L37-L56) and [`ApiError`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/client.ts#L7-L24)                                                                                                                                                                                                                                                              | Sets the JSON headers, calls `fetch`, turns a failed response into an `ApiError` with `status`, `code` and `fields`, and returns `undefined` for `204`. |
+| Adaptee      | The browser's `fetch` / `Response`, and the backend's error body ([`ErrorBody`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/client.ts#L26-L28))                                                                                                                                                                                                                                                                                                                                                                       | The interface we actually have.                                                                                                                         |
+| Client       | The 10 resource modules in `frontend/src/api`, e.g. [`getMentorById`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/mentors.ts#L140-L152); pages such as [`MentorSlotsPage`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/pages/dashboard/MentorSlotsPage.tsx#L151) and [`CheckoutPage`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/pages/mentors/CheckoutPage.tsx#L262-L263) | Call the target functions and read `error.status`, `error.code` or `error.fields`.                                                                      |
 
 **Illustration:**
 
-```ts
-// api/client.ts: the adapter
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const response = await fetch(url /* method, headers and JSON body */);
-
-  if (!response.ok) {
-    const data: ErrorBody = await response.json().catch(() => ({}));
-    throw new ApiError(
-      response.status,
-      data.error?.message ?? `${method} ${url} failed with ${response.status}`,
-      data.error?.code,
-      data.error?.fields,
-    );
+```mermaid
+classDiagram
+  direction LR
+  class ApiClient {
+    <<interface>>
+    +apiGet~T~(url) Promise~T~
+    +apiPost~T~(url, body) Promise~T~
+    +apiPut~T~(url, body) Promise~T~
+    +apiPatch~T~(url, body) Promise~T~
+    +apiDelete~T~(url) Promise~T~
   }
-
-  if (response.status === 204) return undefined as T;
-  return response.json();
-}
-
-// the target interface the rest of the frontend uses
-export function apiGet<T>(url: string): Promise<T> {
-  return request<T>('GET', url);
-}
+  class client_ts {
+    <<Adapter>>
+    -request~T~(method, url, body) Promise~T~
+  }
+  class fetch {
+    <<Adaptee>>
+    +fetch(url, init) Promise~Response~
+  }
+  class ErrorBody {
+    <<Adaptee>>
+    +error.code
+    +error.message
+    +error.fields
+  }
+  class ApiError {
+    +status: number
+    +code: string
+    +fields: Record~string, string~
+  }
+  class mentors_ts {
+    <<Client>>
+    +getMentorById(id) Promise~Mentor~
+  }
+  class MentorSlotsPage {
+    <<Client>>
+  }
+  ApiClient <|.. client_ts
+  client_ts --> fetch : calls
+  client_ts ..> ErrorBody : parses
+  client_ts ..> ApiError : throws
+  mentors_ts --> ApiClient : uses
+  MentorSlotsPage --> mentors_ts : uses
+  MentorSlotsPage ..> ApiError : shows fields
 ```
+
+_Figure 5.2. Adapter between the frontend and `fetch`. `client_ts` stands for the module `frontend/src/api/client.ts`._
+
+This is the object form of Adapter: the adapter uses `fetch` instead of inheriting from it. The exported `api*` functions are the target interface, and the private `request` function holds the adaptation.
 
 #### Consequences and alternatives
 
-Every form handles validation errors in the same way, because `ApiError` always has the same `code` and `fields` as the backend's `HttpError`. Changes that affect every request, like a shared header or a timeout, only touch `client.ts`. The adapter does not hide URLs, so each resource module still builds its own paths. At our size that is fine.
+**What it gave us.**
 
-The first alternative was calling `fetch` directly in each page, which is what we wanted to avoid. The second was a library such as axios. It does fail on error status codes, but we would still need our own code to read the backend's error body into `fields`. So it would add a dependency without removing the adapter.
+- _One place talks to the network._ All 10 resource modules go through the adapter, and there is no other `fetch` call in the frontend.
+- _Forms show errors the same way._ Eight pages and components read `error.fields` to show a message under the input that failed, and the checkout page uses `error.code` to tell "slot taken" apart from "service removed". None of them parse a response body.
+- _Pages can be tested without the network._ Eight frontend test files mock a resource function and make it reject with `new ApiError(...)`, for example [`CheckoutPage.test.tsx`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/tests/booking/CheckoutPage.test.tsx#L142).
 
-### 5.3. Keeping logged out visitors away from private pages: Proxy
+**What it cost.**
+
+- _The error shape is known on both sides._ `ApiError` mirrors the backend's `HttpError`. If the backend changed its error format, the adapter would have to change in step. In the terms of section 4, this is functional coupling at distance D5, acceptable only because the format has not changed since it was introduced.
+- _It only handles JSON._ There is no timeout, cancellation or retry, and a file upload would need a different path through the adapter.
+- _URLs are not hidden._ Each resource module still builds its own paths.
+
+**Alternatives we considered.**
+
+|                                     | Adapter (chosen)         | `fetch` in each page              | A library such as axios                         |
+| ----------------------------------- | ------------------------ | --------------------------------- | ----------------------------------------------- |
+| Reading the backend error body      | Once, in `request`       | In every page that submits a form | Still needs our own code to read `error.fields` |
+| A change that affects every request | One file                 | Every page                        | An interceptor, in one place                    |
+| New dependency                      | None                     | None                              | Yes                                             |
+| Testing pages                       | Mock a resource function | Mock `fetch` in every test        | Mock the library                                |
+
+Axios is the credible competitor: it rejects on error status codes by itself. We did not use it because it would still need an adapter to turn our error body into `fields` for the forms, so it would add a dependency without removing the code we wrote.
+
+### 5.3. Checking every API request before it reaches the route: Chain of Responsibility
 
 #### Problem in context
 
-Most pages of the app should only be shown to someone who is logged in: the dashboard, profile editing, mentor services and slots, checkout, and the admin user list. If a visitor opens one of those links directly, they should be sent to the login page and brought back afterwards.
+Most API endpoints may only run for certain people. Before a request reaches the code that does the work, the backend has to answer several questions, in order: is there a valid session cookie, does the account still exist and is it not banned, and does the user have the right role. Any of these can end the request with an error. Even when they all pass, the route itself may still fail with a validation or business error.
 
-The pages themselves should not have to deal with this. `MentorSlotsPage` should only care about slots. There is also a timing issue: when the app first loads, we do not yet know whether there is a session, because `AuthProvider` still has to call `GET /api/me`. A user who is logged in should not be sent to the login page during that moment.
+This came up in the first version of the authentication system ([`a1c8b7e`](https://github.com/MESW-LES-2627/les-project-group-10/blob/a1c8b7e/backend/src/middleware/requireAuth.ts#L6-L17)), and it grew with each story: mentor profile, services and slots, checkout, booking history and, later, the admin user list ([#36](https://github.com/MESW-LES-2627/les-project-group-10/issues/36)).
+
+The design problem had three parts:
+
+- The same checks were needed by many routes (today `requireAuth` appears 26 times across the route files), and a route that forgot one would be an open endpoint.
+- Some routes need more checks than others: the admin routes need a session and the admin role, while the public mentor directory needs none.
+- Whatever check fails, the client must receive the same JSON error shape, because the frontend adapter (5.2) reads `code` and `fields` from it.
 
 #### The pattern: selection and implementation
 
-**Pattern and rationale.** We used a protection proxy. It is a stand in that sits exactly where the real page would be and controls access to it. The router treats the proxy like any other page, and the proxy only shows the real page when the user is allowed to see it.
+**Pattern and rationale.** Chain of Responsibility fits because a request passes through a sequence of independent handlers, and each one decides on its own whether to stop the request or pass it on. No handler knows which handlers come before or after it, and the route at the end does not know how many checks ran. Each router builds the chain it needs by listing its handlers, so adding a check means adding one handler to a list, without changing the others.
+
+Express provides the mechanism (`next()` and the order of `use`), and we used it to design our own handlers and chains. We rely on one Express 5 feature: when an `async` handler throws, Express passes the error down the chain to the error handler. That lets each check simply `throw new HttpError(...)`.
+
+**Source code.** `requireAuth` and the error handler were introduced in commit [`a1c8b7e`](https://github.com/MESW-LES-2627/les-project-group-10/blob/a1c8b7e/backend/src/middleware/requireAuth.ts#L6-L17). `requireAdmin` was added later, in commit [`4482f0c`](https://github.com/MESW-LES-2627/les-project-group-10/blob/4482f0c/backend/src/middleware/requireAdmin.ts#L7-L12), as a new link in the existing chain.
 
 **Mapping to the implementation.**
 
-| Pattern role | Concrete implementation                                                                       | Explanation                                                                                                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Subject      | A React element that the router renders for a route                                           | Both the proxy and the real page are used in that same place, so the router cannot tell them apart.                                                               |
-| Real subject | The protected pages, for example `MentorSlotsPage` or `CheckoutPage`, passed in as `children` | They contain the actual page and know nothing about login.                                                                                                        |
-| Proxy        | [`RequireAuth`](../frontend/src/layouts/RequireAuth.tsx#L9-L21)                               | Reads the current user from `useAuth()`. It shows nothing while loading, redirects to `/login?next=...` if nobody is logged in, and otherwise renders `children`. |
-| Client       | The router in [`router.tsx`](../frontend/src/routes/router.tsx#L44-L47)                       | Wraps 14 routes in `RequireAuth`. For student onboarding it wraps the [parent route](../frontend/src/routes/router.tsx#L161-L173), so every step is protected.    |
+| Pattern role                 | Concrete implementation                                                                                                                                                                                                                                                                                                                          | Explanation                                                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Handler                      | Express's `RequestHandler`, the signature `(req, res, next)`                                                                                                                                                                                                                                                                                     | The interface every link implements. Calling `next()` passes the request to the successor.                                                      |
+| Concrete handler             | [`requireAuth`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/middleware/requireAuth.ts#L6-L17)                                                                                                                                                                                | Reads the session cookie and loads the user. Throws `401` or `403` (banned), or stores the user in `res.locals.user` and calls `next()`.        |
+| Concrete handler             | [`requireAdmin`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/middleware/requireAdmin.ts#L7-L12)                                                                                                                                                                              | Throws `403` if the user in `res.locals.user` is not an admin; otherwise calls `next()`.                                                        |
+| Concrete handler             | The role checks in [`bookingHistory.routes.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookingHistory.routes.ts#L16-L41)                                                                                                                               | One for students and one for mentors. They also set `Cache-Control` before passing the request on.                                              |
+| Final handler                | The route, e.g. [`GET /api/admin/students`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/admin/admin.routes.ts#L15-L19)                                                                                                                                               | Handles the request and sends the response. It can still throw, for example a validation error from `parseBody`.                                |
+| Error handler                | [`errorHandler`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/middleware/errorHandler.ts#L18-L28) and [`HttpError`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/middleware/errorHandler.ts#L6-L15)        | The last link, registered after every router. Turns any `HttpError` into `{ error: { code, message, fields } }` and anything else into a `500`. |
+| Client that builds the chain | [`adminRouter.use(requireAuth, requireAdmin)`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/admin/admin.routes.ts#L12) and [`app.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/app.ts#L41-L55) | The order of `use(...)` calls sets each handler's successor.                                                                                    |
 
 **Illustration:**
 
-```tsx
-// layouts/RequireAuth.tsx: the proxy
-export function RequireAuth({ children }: { children: ReactNode }) {
-  const location = useLocation();
-  const { user, loading } = useAuth();
-
-  if (loading) return null;
-
-  if (!user) {
-    const next = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+```mermaid
+classDiagram
+  direction LR
+  class RequestHandler {
+    <<interface>>
+    +handle(req, res, next) Promise~void~
   }
-
-  return children;
-}
-
-// routes/router.tsx: the client uses the proxy in place of the page
-{
-  path: '/dashboard/slots',
-  element: (
-    <RequireAuth>
-      <MentorSlotsPage />
-    </RequireAuth>
-  ),
-},
+  class requireAuth {
+    <<Concrete handler>>
+    +handle(req, res, next)
+  }
+  class requireAdmin {
+    <<Concrete handler>>
+    +handle(req, res, next)
+  }
+  class listStudentsRoute {
+    <<Final handler>>
+    +handle(req, res)
+  }
+  class errorHandler {
+    <<Error handler>>
+    +handle(err, req, res, next)
+  }
+  class HttpError {
+    +status: number
+    +code: string
+    +fields: Record~string, string~
+  }
+  class adminRouter {
+    <<Client>>
+    +use(requireAuth, requireAdmin)
+    +get(path, handler)
+  }
+  RequestHandler <|.. requireAuth
+  RequestHandler <|.. requireAdmin
+  RequestHandler <|.. listStudentsRoute
+  RequestHandler --> RequestHandler : next() calls the successor
+  adminRouter ..> RequestHandler : orders the chain
+  requireAuth ..> HttpError : throws 401 or 403
+  requireAdmin ..> HttpError : throws 403
+  errorHandler ..> HttpError : formats as JSON
 ```
+
+_Figure 5.3a. The handlers in the admin chain. Each one only knows the `RequestHandler` interface of its successor._
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as requireAuth
+  participant R as requireAdmin
+  participant S as GET /students
+  participant E as errorHandler
+  B->>A: GET /api/admin/students
+  A->>R: next() with res.locals.user set
+  alt user is an admin
+    R->>S: next()
+    S-->>B: 200 { users, page, pageSize, total }
+  else user is not an admin
+    R-->>E: throw HttpError(403, not_an_admin)
+    E-->>B: 403 { error: { code, message } }
+  end
+```
+
+_Figure 5.3b. One request through the admin chain, in the case that passes and in the case that is rejected at the second link._
 
 #### Consequences and alternatives
 
-Protecting a new page takes one wrapper in the router, and no page repeats the login check. This proxy only controls what the browser shows, though. It is not security, because anyone can call the API directly. The real access control is on the backend, where `requireAuth` and `requireAdmin` check the session cookie on every request. Smell 6.1 is about the backend side of this.
+**What it gave us.**
 
-One alternative was a check inside each page, for example a `useEffect` that redirects. That would repeat the same code in every page and would briefly show the page before redirecting. A better alternative, which we already use once, is to wrap a parent route instead of each page. Student onboarding does this. If we grouped all the dashboard routes under one parent, the 14 wrappers would shrink to a few, and a new dashboard page would be protected by default.
+- _New checks were added without touching old ones._ When the admin story added `requireAdmin` ([`4482f0c`](https://github.com/MESW-LES-2627/les-project-group-10/blob/4482f0c/backend/src/middleware/requireAdmin.ts#L7-L12)), `requireAuth`, the error handler and every existing route stayed unchanged. The new chain is one line: `adminRouter.use(requireAuth, requireAdmin)`.
+- _Whole routers are protected by default._ Because the admin chain is set on the router, a route added to it later is protected without anyone remembering to do it. The comment in [`admin.routes.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/admin/admin.routes.ts#L10-L12) says this was the reason.
+- _One error format for every failure._ A missing session, a ban, a wrong role and a validation error all leave through the same error handler, which is what lets the frontend adapter (5.2) show any of them the same way. [`errorHandler.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/middleware/errorHandler.test.ts) checks this format.
+
+**What it cost.**
+
+- _The order is a hidden contract._ `requireAdmin` reads `res.locals.user`, which only exists if `requireAuth` ran first. Nothing checks this: `res.locals` is untyped, so putting the two in the wrong order would fail only at runtime.
+- _Several database queries per request._ On an admin route, `requireAuth` loads the user and `requireAdmin` runs a second query for the role, before the route runs its own queries.
+- _Not every check is in the chain._ Some role checks live inside query functions instead of handlers. That is smell 6.1, and it means those routes do not get the "protected by default" benefit.
+- _Most routes still list `requireAuth` themselves._ Outside the admin and booking history routers, each route adds `requireAuth` to its own handler list, so protection is opt in per route there.
+
+**Alternatives we considered.**
+
+|                                    | Chain of handlers (chosen)           | Checks called at the top of each route    | One middleware with options, e.g. `auth({ role: 'admin' })` |
+| ---------------------------------- | ------------------------------------ | ----------------------------------------- | ----------------------------------------------------------- |
+| Adding a new kind of check         | New handler; existing ones unchanged | Edit every route that needs it            | Add an option and a branch inside the one middleware        |
+| Protecting a whole group of routes | One `router.use(...)`                | Not possible; each route calls the checks | One `router.use(...)`                                       |
+| Order of the checks                | Implicit, from the `use` order       | Explicit, visible in each route           | Fixed inside the middleware                                 |
+| Seeing what protects a route       | Look at the router and the route     | Read the route                            | Read the options                                            |
+
+Calling the checks inside each route is the credible competitor, because it makes the order explicit and typed (`const user = await currentUser(req)`). We rejected it because it cannot protect a whole router, and the admin story depends on that. A single configurable middleware would avoid the hidden order, but every new kind of check would add another branch to one growing function, which is the flag based design we wanted to avoid.
 
 ## 6. Existing code smells and possible refactorings
 
-We found four code smells: Duplicated Code, Shotgun Surgery, Switch Statements and Long Method.
+We found five code smells. The smell and refactoring names come from Martin Fowler's _Refactoring: Improving the Design of Existing Code_. We use the first edition names, as in the course slides, and give the second edition name in brackets where it changed.
 
-### 6.1. Duplicated Code
+As in section 5, code links point to commit [`b3fdc7c`](https://github.com/MESW-LES-2627/les-project-group-10/tree/b3fdc7c1e77f94215255cc3888de906f1f427c0e) so the line numbers stay valid. None of these refactorings has been applied yet. Each one would be done in small steps, running the existing tests after every step. Each smell has a "Where it came from" line with the commits that introduced the code. There are no refactoring commits to link yet. "Implementation status" names the issue that will do the refactoring, and its commit will be linked there once it is merged.
 
-**Location and evidence.** "Does this user have role X?" is answered in four different ways:
+**Changes in iteration 3** (the [`iter-3`](https://github.com/MESW-LES-2627/les-project-group-10/tree/iter-3) release). Two of the smells grew, as expected:
 
-- as middleware, in [`requireAdmin`](../backend/src/middleware/requireAdmin.ts);
-- as a `router.use(...)` that calls `findRoles`, written twice in [`bookingHistory.routes.ts`](../backend/src/modules/bookings/bookingHistory.routes.ts#L16-L41), once for students and once for mentors;
-- as a SQL check inside a query, like the `SELECT 1 FROM student` in `createPendingBooking` ([`bookings.queries.ts`](../backend/src/modules/bookings/bookings.queries.ts#L92-L94)) or `assertMentor` in [`mentors.slots.queries.ts`](../backend/src/modules/mentors/mentors.slots.queries.ts#L27-L31);
-- as "no mentor row, so you are not a mentor" in `completeOnboarding` and `findEditableProfile` ([`mentors.queries.ts`](../backend/src/modules/mentors/mentors.queries.ts)).
+- **6.1:** there are two more inline mentor checks, in the notifications router ([lines 10 to 16](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/backend/src/modules/notifications/notifications.routes.ts#L10-L16)) and in the Pusher auth route ([`chat/routes.ts` line 126](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/backend/src/modules/chat/routes.ts#L126)). Both were added in `8289b21` (mentor notifications, #72): [the router check](https://github.com/MESW-LES-2627/les-project-group-10/blob/8289b21/backend/src/modules/notifications/notifications.routes.ts#L10-L16) and [the Pusher auth check](https://github.com/MESW-LES-2627/les-project-group-10/blob/8289b21/backend/src/modules/chat/routes.ts#L126).
+- **6.2:** joining details, chat and reviews each wrote their own copy of the rule "the booking is paid", and the copies already disagree:
+  - [`CAN_JOIN`](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/backend/src/modules/bookings/bookingHistory.queries.ts#L39-L41) accepts only `confirmed`. It was added in [`69cb909`](https://github.com/MESW-LES-2627/les-project-group-10/blob/69cb909/backend/src/modules/bookings/bookingHistory.queries.ts#L37-L39) (joining details, #68).
+  - [chat](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/backend/src/modules/chat/queries.ts#L49-L52) accepts `confirmed` or `completed`. It accepted only `confirmed` when it was written in [`7bd202d`](https://github.com/MESW-LES-2627/les-project-group-10/blob/7bd202d/backend/src/modules/chat/queries.ts#L30-L42), and was widened in [`3b32255`](https://github.com/MESW-LES-2627/les-project-group-10/blob/3b32255/backend/src/modules/chat/queries.ts#L49-L52) (both chat, #71).
+  - [`REVIEWABLE_BOOKING`](https://github.com/MESW-LES-2627/les-project-group-10/blob/iter-3/backend/src/modules/reviews/reviews.queries.ts#L15-L17) accepts only `completed`. It was added in [`f40354e`](https://github.com/MESW-LES-2627/les-project-group-10/blob/f40354e/backend/src/modules/reviews/reviews.queries.ts#L15-L17) (reviews, #65).
 
-**Design consequences.** Each copy picks its own error code and message, and they run at different points in the request. Suppose the rule changes, for example "a mentor must finish onboarding before managing slots" or "banned mentors lose mentor access". We would have to find every copy, and nothing tells us if we missed one. The checks in `bookingHistory.routes.ts` are written per router, not as reusable middleware, so it is easy to add a new router and forget the check. As a smaller point, `findRoles` runs three queries even when the route only cares about one role.
+  Once session completion is built, a completed session will keep its chat but lose its joining details, which nobody decided. The `lifecycle.ts` module of 6.2 would give all three one shared rule.
 
-**Possible refactoring.** First **Extract Method** on the two `router.use` blocks, then **Parameterize Method** to merge them with `requireAdmin` into one middleware:
+### 6.1. Duplicated Code: four ways to check a role
 
-```ts
-// middleware/requireRole.ts
-export function requireRole(role: 'student' | 'mentor' | 'admin') {
-  return async (_req: Request, res: Response, next: NextFunction) => {
-    if (!(await hasRole(res.locals.user.id, role))) throw ROLE_ERRORS[role];
-    next();
-  };
-}
+**Location and evidence.** The question "does this user have role X?" is answered in four different ways:
 
-bookingHistoryRouter.use(requireAuth, requireRole('student'));
-mentorSessionsRouter.use(requireAuth, requireRole('mentor'));
-adminRouter.use(requireAuth, requireRole('admin'));
-```
+- as middleware, in [`requireAdmin`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/middleware/requireAdmin.ts#L7-L12);
+- as two inline `router.use(...)` blocks that call `findRoles`, one for students and one for mentors, in [`bookingHistory.routes.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookingHistory.routes.ts#L16-L41);
+- as a SQL check inside a query function: the `SELECT 1 FROM student` in [`createPendingBooking`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L92-L94) and [`assertMentor`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/mentors/mentors.slots.queries.ts#L27-L31);
+- as "no mentor row, so you are not a mentor" in [`completeOnboarding`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/mentors/mentors.queries.ts#L19-L21) and [`findEditableProfile`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/mentors/mentors.queries.ts#L189-L190).
 
-The checks inside transactions (`createPendingBooking`, `completeOnboarding`) should stay where they are, because they need to lock the row. They can call the same `hasRole` helper, so the rule itself is written once.
+The visible signs are the same condition written in several places, each with its own error code and message (`not_a_student`, `not_a_mentor`, `not_an_admin`), and two `router.use` blocks in one file that differ only in the role they check.
 
-**Implementation status.** Not done yet. We would do this one first, because it is small and low risk and it protects every route we add from now on.
+**Where it came from.** Each copy was added by a different story:
 
-### 6.2. Shotgun Surgery
+- the "no mentor row" check in [`cd245db`](https://github.com/MESW-LES-2627/les-project-group-10/blob/cd245db/backend/src/modules/mentors/mentors.queries.ts#L14-L20) (authentication, #1)
+- the student check inside checkout in [`c82af49`](https://github.com/MESW-LES-2627/les-project-group-10/blob/c82af49/backend/src/modules/bookings/bookings.queries.ts#L62) (mock payments, #4)
+- `assertMentor` in [`c3ee442`](https://github.com/MESW-LES-2627/les-project-group-10/blob/c3ee442/backend/src/modules/mentors/mentors.slots.queries.ts#L27-L31) (slot management, #48)
+- the student block in [`c487598`](https://github.com/MESW-LES-2627/les-project-group-10/blob/c487598/backend/src/modules/bookings/bookingHistory.routes.ts#L10-L15) (booking history, #52), and the mentor block in [`2004541`](https://github.com/MESW-LES-2627/les-project-group-10/blob/2004541/backend/src/modules/bookings/bookingHistory.routes.ts#L36-L41) (mentor session history, #56)
+- `requireAdmin` in [`4482f0c`](https://github.com/MESW-LES-2627/les-project-group-10/blob/4482f0c/backend/src/middleware/requireAdmin.ts#L7-L12) (admin panel, #55)
 
-**Location and evidence.** The booking statuses (`pending_payment`, `confirmed`, `completed`, `cancelled`), the payment statuses (`pending`, `succeeded`, `failed`, `expired`) and the rules for moving between them show up all over the code:
+**Design consequences.** The problem is the next rule change. If, for example, banned mentors should lose mentor access, or a mentor must finish onboarding before managing slots, every copy has to be found and changed, and nothing tells us when one is missed. The inline blocks are also not reusable, so a new router can easily forget the check. As a smaller point, `findRoles` runs three queries even when a route needs only one role.
 
-- `BookingStatus` is declared four times: in `bookings.queries.ts`, `bookingHistory.queries.ts`, `frontend/src/api/bookings.ts` and `frontend/src/api/bookingHistory.ts`. `PaymentStatus` is declared twice in the backend.
-- The "can this booking be retried?" check is written twice: in the [retry route](../backend/src/modules/bookings/bookings.routes.ts#L81-L85) and again inside [`retryBooking`](../backend/src/modules/bookings/bookings.queries.ts#L161-L167).
-- Which booking status follows a payment result is decided by a conditional inside [`finishAttempt`](../backend/src/modules/bookings/bookings.queries.ts#L288-L291): `outcome === 'succeeded' ? 'confirmed' : 'cancelled'`.
-- "Is this slot taken?" is written in SQL in three places, and they do not agree. `requireFreeSlot` and `assertNotBooked` treat any booking that is not cancelled as taking the slot. The [public profile query](../backend/src/modules/mentors/mentors.queries.ts#L117-L130) also treats a `pending_payment` booking with an expired reservation as free.
+**Possible refactoring.**
 
-**Design consequences.** The next features (marking a session as completed, refunds, maybe sessions the student never shows up to) all add states or transitions. Each one would mean editing type copies in two codebases, conditions in routes and queries, and several SQL strings, with nothing checking that they still agree. The last bullet shows two copies that have already drifted apart. It only works today because the Stripe sync expires those old attempts before a new checkout runs.
+1. **Extract Method** (Extract Function) on the two inline blocks in `bookingHistory.routes.ts`, giving `requireStudent` and `requireMentor`.
+2. **Parameterize Method** (Parameterize Function) to merge them with `requireAdmin` into one `requireRole(role)` middleware, backed by a `hasRole(userId, role)` query that checks only the role asked for.
+3. Replace the SQL checks in `assertMentor` and the other query functions with calls to `hasRole`. The checks inside transactions stay where they are, because they need to lock the row, but they call the same helper.
 
-**Possible refactoring.** We would do this in two steps:
+_Expected improvement:_ the role rule exists once, and every router can be guarded in one line. _Risk:_ the error codes the frontend relies on (`not_a_student`, `not_a_mentor`, `not_an_admin`) must stay exactly the same. _Behaviour to preserve and tests:_ a user without the role gets `403` with the same code. [`admin.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/admin/admin.integration.test.ts#L88-L121) already checks this for admins, and [`students.profile.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/students/students.profile.integration.test.ts) for students. The booking history and mentor session routes have no such test yet, so we would add one before step 1.
 
-1. **Replace Type Code with Class.** One module, for example `bookings/lifecycle.ts`, owns the status values and the transition rules as named functions: `canRetry(booking, latestPayment)`, `bookingStatusAfter(paymentOutcome)`, and a single SQL fragment for "this booking holds its slot". The routes and queries call these instead of repeating the conditions. The frontend types can then be checked against the same list.
-2. **Replace State Altering Conditionals with State**, but only if the transitions keep growing once completion and refunds are built. Each booking state would become an object that knows what happens on payment success, failure, expiry, session end or refund, and refuses transitions that are not allowed. With four states today this would be too much, but step 1 makes it easy to do later.
+**Implementation status.** Not done yet, planned in [#77](https://github.com/MESW-LES-2627/les-project-group-10/issues/77). We would do this first, because it is small and low risk and it protects every route added afterwards.
 
-**Implementation status.** Not done yet. Step 1 should happen before we build session completion or refunds, together with 6.3, since both touch the same code.
+### 6.2. Shotgun Surgery: the booking lifecycle is spread out
 
-### 6.3. Switch Statements
+**Location and evidence.** The booking statuses (`pending_payment`, `confirmed`, `completed`, `cancelled`), the payment statuses (`pending`, `succeeded`, `failed`, `expired`) and the rules for moving between them appear all over the code:
 
-**Location and evidence.** Two functions in [`bookings.queries.ts`](../backend/src/modules/bookings/bookings.queries.ts) choose what to do based on a flag:
+- `BookingStatus` is declared four times: in [`bookings.queries.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L11), [`bookingHistory.queries.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookingHistory.queries.ts#L3), [`frontend/src/api/bookings.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/bookings.ts#L5) and [`frontend/src/api/bookingHistory.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/frontend/src/api/bookingHistory.ts#L5). `PaymentStatus` is declared twice in the backend.
+- "Can this booking be retried?" is written twice: in the [retry route](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.routes.ts#L81-L85) and again inside [`retryBooking`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L161-L167).
+- Which booking status follows a payment result is a conditional inside [`finishAttempt`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L288-L291).
+- "Is this slot taken?" is written in SQL in three places, and they do not agree. [`requireFreeSlot`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L31-L40) and [`assertNotBooked`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/mentors/mentors.slots.queries.ts#L33-L45) treat any booking that is not cancelled as taking the slot. The [public profile query](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/mentors/mentors.queries.ts#L117-L130) also treats a `pending_payment` booking with an expired reservation as free.
 
-- [`finishAttempt(value, outcome, unattached = false)`](../backend/src/modules/bookings/bookings.queries.ts#L267-L293). The boolean decides which `WHERE` clause runs, and it also changes what `value` means: with `unattached = true` it is our payment id, otherwise it is a Stripe PaymentIntent id. The two exported wrappers hide this, but inside it is really two different queries.
-- [`findPendingStripePayments(scope)`](../backend/src/modules/bookings/bookings.queries.ts#L199-L230). `PaymentScope` has three optional fields (`bookingId`, `checkout`, `retrySlot`). Which of them are set picks one of three branches of a SQL `CASE`, which takes seven positional parameters. The caller has to know which combinations make sense, and nothing stops someone from passing both `checkout` and `retrySlot`.
+**Where it came from.** The copies were added by different stories:
 
-There is no `switch` keyword here, but it is the same smell: the code branches on a flag to decide what to do.
+- the frontend checkout type in [`9ce1784`](https://github.com/MESW-LES-2627/les-project-group-10/blob/9ce1784/frontend/src/api/bookings.ts#L8) (mock checkout, #4)
+- the slot rule of the public profile in [`b09c48f`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b09c48f/backend/src/modules/mentors/mentors.queries.ts#L128-L133) (#43)
+- `assertNotBooked` in [`c3ee442`](https://github.com/MESW-LES-2627/les-project-group-10/blob/c3ee442/backend/src/modules/mentors/mentors.slots.queries.ts#L33-L45) (slot management, #48)
+- in `72c0cdc` (checkout retries, #51): the backend [`BookingStatus` type](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.queries.ts#L11), [`requireFreeSlot`](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.queries.ts#L31-L40), the retry check [in the route](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.routes.ts#L81-L85) and [in `retryBooking`](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.queries.ts#L160-L166), and the [status conditional in `finishAttempt`](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.queries.ts#L289)
+- the booking history types in `c487598` (#52), [in the backend](https://github.com/MESW-LES-2627/les-project-group-10/blob/c487598/backend/src/modules/bookings/bookingHistory.queries.ts#L3) and [in the frontend](https://github.com/MESW-LES-2627/les-project-group-10/blob/c487598/frontend/src/api/bookingHistory.ts#L5)
 
-**Design consequences.** Each function is tied to its flag, gets longer with every new case, and you have to follow the flag to know what a parameter means. This sits on the payment path, so picking the wrong branch could leave a slot held by the wrong student or mark a payment with the wrong result.
+**Design consequences.** The next features (marking a session as completed, refunds, maybe sessions the student never shows up to) all add states or transitions. Each one would mean editing type copies in two codebases, conditions in routes and queries, and several SQL strings, with nothing checking that they still agree. The last bullet shows two copies that have already drifted apart. It only works today because the Stripe sync expires old attempts before a new checkout runs.
 
-**Possible refactoring.** **Replace Parameter with Explicit Methods**:
+**Possible refactoring.**
 
-- Split `findPendingStripePayments` into `findPendingPaymentsForStudent(studentId, bookingId?)`, `findExpiredPaymentsForCheckoutSlot(checkout)` and `findExpiredPaymentsForRetrySlot(studentId, bookingId)`. Each one gets a plain `WHERE` clause and only the parameters it actually uses.
-- Split `finishAttempt` into `findAttemptByIntent` and `findUnattachedExpiredAttempt`. Both then call one `applyOutcome(client, attempt, outcome)`, pulled out with **Extract Method**. That is also where `bookingStatusAfter` from 6.2 would be called.
+1. **Extract Method** on the "slot is taken" condition, giving one SQL fragment used by all three queries, after deciding which of the two current rules is the correct one.
+2. **Replace Type Code with Class** (Replace Primitive with Object) for the statuses: one module, e.g. `bookings/lifecycle.ts`, owns the status values. **Move Method** (Move Function) brings the transition rules into it as named functions: `canRetry(booking, latestPayment)` and `bookingStatusAfter(paymentOutcome)`. Routes and queries call these instead of repeating the conditions.
+3. Later, only if completion and refunds keep adding transitions: **Replace Type Code with State/Strategy** (Replace Type Code with Subclasses, then Replace Conditional with Polymorphism), so each booking status becomes an object that knows its allowed transitions.
 
-After that, `synchronizeStripePayments` can take a small tagged union (`{ kind: 'student' | 'checkout' | 'retry', ... }`) and pick the query with one `switch`, which TypeScript checks for missing cases.
+_Expected improvement:_ a new status or transition is a change to one module, and the slot rule cannot drift again. _Risk:_ step 1 changes behaviour on purpose if the two slot rules are unified, so it needs its own decision and test. Step 3 adds classes and is not worth it for four states. _Behaviour to preserve and tests:_ checkout, retry and expiry outcomes. [`bookings.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/bookings.integration.test.ts) covers retries, expired reservations and slot races, and [`payments.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/payments.test.ts) covers each payment outcome.
 
-**Implementation status.** Not done yet. Planned together with step 1 of 6.2.
+**Implementation status.** Not done yet, planned in [#78](https://github.com/MESW-LES-2627/les-project-group-10/issues/78). Steps 1 and 2 should happen before session completion or refunds are built, together with 6.3.
 
-### 6.4. Long Method
+### 6.3. Switch Statements: a boolean flag and a scope object choose the query
 
-**Location and evidence.** [`createPendingBooking`](../backend/src/modules/bookings/bookings.queries.ts#L57-L131) in `bookings.queries.ts` is about 75 lines and does six things in a row:
+**Location and evidence.** Two functions in `bookings.queries.ts` choose what to do based on a flag:
+
+- [`finishAttempt(value, outcome, unattached = false)`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L267-L293). The boolean selects the `WHERE` clause and also changes what `value` means: with `unattached = true` it is our payment id, otherwise a Stripe PaymentIntent id. The two exported wrappers ([`expireUnattachedPayment`, `markStripePaymentResult`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L295-L304)) hide this from callers.
+- [`findPendingStripePayments(scope)`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L199-L230). [`PaymentScope`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L192-L197) has three optional fields, and which ones are set picks one of three branches of a SQL `CASE` with seven positional parameters.
+
+There is no `switch` keyword, but these are the signs of the smell: a function body that branches on a type code passed in by the caller, and a parameter whose meaning depends on another parameter. The seven positional parameters are also a **Long Parameter List**.
+
+**Where it came from.** `PaymentScope` was added in [`52240db`](https://github.com/MESW-LES-2627/les-project-group-10/blob/52240db/backend/src/modules/bookings/bookings.queries.ts#L126-L130) to keep reconciliation of different checkouts apart (#43). The `unattached` flag of `finishAttempt` was added in [`72c0cdc`](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.queries.ts#L269) with checkout retries (#51).
+
+**Design consequences.** A reader has to follow the flag to understand a parameter, and each new case makes the function longer. Nothing stops a caller from passing both `checkout` and `retrySlot`. This code is on the payment path, so a wrong branch could leave a slot held by the wrong student or mark a payment with the wrong outcome.
+
+**Possible refactoring.**
+
+1. **Replace Parameter with Explicit Methods** (Remove Flag Argument): split `findPendingStripePayments` into `findPendingPaymentsForStudent(studentId, bookingId?)`, `findExpiredPaymentsForCheckoutSlot(checkout)` and `findExpiredPaymentsForRetrySlot(studentId, bookingId)`, each with a plain `WHERE` clause and only the parameters it uses.
+2. The same for `finishAttempt`: `findAttemptByIntent` and `findUnattachedExpiredAttempt`, followed by one `applyOutcome(client, attempt, outcome)` obtained with **Extract Method**. That is where `bookingStatusAfter` from 6.2 would be called.
+
+_Expected improvement:_ each query is readable on its own, and invalid combinations can no longer be expressed. _Risk:_ these queries lock rows and run concurrently, so the split must keep the same locks (`FOR UPDATE OF b, p`) and the same transaction boundaries. _Behaviour to preserve and tests:_ the reconciliation results and race handling, covered by [`payments.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/payments.test.ts), [`payment-result.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/payment-result.test.ts) and the race tests in [`bookings.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/bookings.integration.test.ts#L254-L375).
+
+**Implementation status.** Not done yet, planned in [#79](https://github.com/MESW-LES-2627/les-project-group-10/issues/79), together with step 2 of 6.2, since they touch the same functions.
+
+### 6.4. Long Method: `createPendingBooking`
+
+**Location and evidence.** [`createPendingBooking`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/bookings/bookings.queries.ts#L57-L131) is about 75 lines and does six things in a row:
 
 1. It locks the idempotency key.
 2. It replays an earlier request with the same key, or rejects the key if it is reused with different input.
@@ -637,9 +1128,13 @@ After that, `synchronizeStripePayments` can take a small tagged union (`{ kind: 
 5. It locks the slot and checks that it is free.
 6. It inserts the booking and its first payment, with the platform fee added.
 
-**Design consequences.** Each step works, and the tests cover the method. But to change any one step you have to read all six. At least two of them are known to change soon: the platform fee (scenario [4.1](#41-scenario-1-hardcoded-duplicated-commission-fee-iteration-1)) and the role check (6.1). The idempotency replay is also the trickiest part of checkout, and right now it can only be tested through the whole method.
+The signs are its length, the number of separate concerns, and the fact that each step could be named in a few words, which is when Fowler suggests extracting it.
 
-**Possible refactoring.** **Compose Method**, using a series of **Extract Method** steps, so the method reads as a list of what it does:
+**Where it came from.** The method has been long since it was written in [`870c5c9`](https://github.com/MESW-LES-2627/les-project-group-10/blob/870c5c9/backend/src/modules/bookings/bookings.queries.ts#L9-L106) (Stripe checkout backend, #4), where it was about 100 lines. The idempotency lock came from the mock payment workflow in [`c82af49`](https://github.com/MESW-LES-2627/les-project-group-10/blob/c82af49/backend/src/modules/bookings/bookings.queries.ts#L14) (#4). Checkout retries reorganised it into its current shape in [`72c0cdc`](https://github.com/MESW-LES-2627/les-project-group-10/blob/72c0cdc/backend/src/modules/bookings/bookings.queries.ts#L57-L130) (#51).
+
+**Design consequences.** Each step works and the method is tested. But to change one step you have to read all six, and two of them are known to change soon: the platform fee (scenario [4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1)) and the role check (6.1). The idempotency replay is the most delicate part of checkout, and today it can only be tested by calling the whole method.
+
+**Possible refactoring.** A series of **Extract Method** steps, one per numbered step above, so the method reads as a list of what it does:
 
 ```ts
 export async function createPendingBooking(client, userId, input) {
@@ -658,6 +1153,26 @@ export async function createPendingBooking(client, userId, input) {
 }
 ```
 
-`findBookableService`, `requireFreeSlot` and `insertPayment` are already separate functions, so this just goes further in the same direction. `chargeFor(service)` is where the pricing module from scenario 4.1 would plug in.
+`findBookableService`, `requireFreeSlot` and `insertPayment` are already separate functions, so this goes further in the same direction. `chargeFor(service)` is where the pricing module from scenario 4.1 would plug in.
 
-**Implementation status.** Not done yet. It fits best in the same pull request as the commission change from scenario 4.1, because both touch `createPendingBooking`.
+_Expected improvement:_ each step can be read and changed alone, and the replay logic can get its own tests. _Risk:_ low, as long as every extracted function receives the same `client`, so all steps stay in one transaction and keep their locks in the same order. _Behaviour to preserve and tests:_ idempotent replays, rejection of a reused key, self booking and slot conflicts, all covered by [`bookings.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/bookings.integration.test.ts).
+
+**Implementation status.** Not done yet, planned in [#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80). It fits best in the same pull request as the platform fee change from scenario 4.1, because both touch this method.
+
+### 6.5. Duplicated Code: the two admin list queries
+
+**Location and evidence.** [`listStudents`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/admin/admin.queries.ts#L27-L49) and [`listMentors`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/admin/admin.queries.ts#L52-L74) are the same 22 lines twice. Both select the same five user columns, hide soft deleted users, order by `created_at DESC, id`, paginate with `LIMIT` and `OFFSET`, and run a second `COUNT(*)` query. They differ only in the role table (`student` or `mentor`) and in the name of the "also has the other role" column. Their row types [`StudentListRow` and `MentorListRow`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/src/modules/admin/admin.queries.ts#L4-L20) are also identical except for that one field.
+
+**Where it came from.** Both functions were written together, as a copy, in [`4482f0c`](https://github.com/MESW-LES-2627/les-project-group-10/blob/4482f0c/backend/src/modules/admin/admin.queries.ts#L27-L74) (admin panel, #55).
+
+**Design consequences.** The admin user list is still growing (searching, filtering by ban status, sorting are the obvious next requests). Each of those would have to be written twice, and the two lists could start to behave differently, for example if one forgets to hide soft deleted users. That rule matters: it keeps deleted accounts out of the admin panel.
+
+**Possible refactoring.**
+
+1. **Extract Method** on the shared SQL, giving `listUsersWithRole(roleTable, otherRoleTable, page, pageSize)`.
+2. **Parameterize Method** so `listStudents` and `listMentors` become one line calls with their own role. The table names come from a fixed list in code, never from the request, so the query stays safe from SQL injection.
+3. Merge the two row types into one `UserListRow` with an `alsoOtherRole` field, or keep the current field names by mapping them in the two wrappers so the API response does not change.
+
+_Expected improvement:_ the listing rules exist once. _Risk:_ the response field names `alsoMentor` and `alsoStudent` are used by the frontend admin page, so step 3 must keep them or change the frontend in the same pull request. _Behaviour to preserve and tests:_ [`admin.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/admin/admin.integration.test.ts#L123-L250) already checks the response shape, ordering, hiding of soft deleted users and pagination.
+
+**Implementation status.** Not done yet, planned in [#81](https://github.com/MESW-LES-2627/les-project-group-10/issues/81). It is small and fully covered by tests, so it is a good candidate for the next iteration.
