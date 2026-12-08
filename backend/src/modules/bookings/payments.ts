@@ -33,7 +33,8 @@ async function readIntent(payment: PendingPayment, start: boolean) {
   if (!creation) {
     if (payment.reservation_expires_at <= new Date()) {
       // The query only releases an attempt for which no provider call could be in flight.
-      await expireUnattachedPayment(payment.id);
+      const recipients = await expireUnattachedPayment(payment.id);
+      if (recipients?.studentId) await publishBookingNotification(recipients.studentId);
     }
     return null;
   }
@@ -90,10 +91,12 @@ async function reconcilePayment(payment: PendingPayment, start: boolean) {
     ) {
       throw new HttpError(502, 'payment_mismatch', 'Stripe payment could not be verified');
     }
-    const mentorId = await markStripePaymentResult(intent.id, 'succeeded');
-    if (mentorId) await publishBookingNotification(mentorId);
+    const recipients = await markStripePaymentResult(intent.id, 'succeeded');
+    if (recipients?.mentorId) await publishBookingNotification(recipients.mentorId);
+    if (recipients?.studentId) await publishBookingNotification(recipients.studentId);
   } else if (intent.status === 'canceled') {
-    await markStripePaymentResult(intent.id, expired ? 'expired' : 'failed');
+    const recipients = await markStripePaymentResult(intent.id, expired ? 'expired' : 'failed');
+    if (recipients?.studentId) await publishBookingNotification(recipients.studentId);
   } else if (
     intent.status === 'requires_payment_method' ||
     intent.status === 'requires_confirmation'
