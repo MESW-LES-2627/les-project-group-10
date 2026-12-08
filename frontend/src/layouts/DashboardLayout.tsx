@@ -52,7 +52,14 @@ export function DashboardLayout({ title, children }: DashboardLayoutProps) {
           </button>
           <p className="hidden font-sans text-sm font-medium text-ink-muted lg:block">{title}</p>
           <div className="ml-auto flex items-center gap-3">
-            {user?.isMentor && <BookingNotifications key={user.id} mentorId={user.id} />}
+            {user && (user.isMentor || user.isStudent) && (
+              <BookingNotifications
+                key={user.id}
+                userId={user.id}
+                isMentor={user.isMentor}
+                isStudent={user.isStudent}
+              />
+            )}
             <Link
               to={profilePath}
               aria-label="Your profile"
