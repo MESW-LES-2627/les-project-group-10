@@ -28,13 +28,13 @@ function renderSidebar(overrides: Partial<AuthUser>) {
   renderWithProviders(<DashboardSidebar open onNavigate={() => {}} />, { authValue });
 }
 
-const hiddenForAdmin = ['Sessions', 'Mentor sessions', 'Saved mentors', 'Settings'];
+const hiddenForAdmin = ['Sessions', 'Mentor sessions', 'Saved mentors'];
 const sharedItems = ['Overview', 'Find a mentor', 'Messages'];
 
 afterEach(cleanup);
 
 describe('dashboard sidebar by role', () => {
-  it('shows Users and hides session links, Saved mentors and Settings for an admin', () => {
+  it('shows Users and Settings and hides session links and Saved mentors for an admin', () => {
     renderSidebar({ isAdmin: true });
     for (const label of hiddenForAdmin) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
@@ -43,6 +43,10 @@ describe('dashboard sidebar by role', () => {
     expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute(
       'href',
       '/dashboard/admin/users',
+    );
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/dashboard/admin/settings',
     );
   });
 

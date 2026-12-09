@@ -33,6 +33,7 @@ const student: BookingHistoryDetails = {
       id: 'p1',
       status: 'succeeded',
       amount_cents: 3150,
+      fee_cents: 150,
       currency: 'eur',
       created_at: '2030-06-30T10:00:00Z',
     },

@@ -5,6 +5,7 @@ import { MentorDirectory } from '@/components/mentors/MentorDirectory';
 import { getMentors } from '@/api/mentors';
 import type { Mentor } from '@/api/mentors';
 import { renderWithProviders } from '../support/render';
+import { fixtureQuote } from '../support/quote';
 
 vi.mock('@/api/mentors', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/mentors')>()),
@@ -45,6 +46,7 @@ function mentor(
         description: '',
         duration: '60 min',
         price: 20,
+        quote: fixtureQuote(2000),
         availability: [],
       },
     ],

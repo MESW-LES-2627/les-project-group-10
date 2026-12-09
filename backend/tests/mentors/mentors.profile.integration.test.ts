@@ -104,7 +104,7 @@ beforeAll(async () => {
   );
   bookingId = booking.rows[0].id;
   await pool.query(
-    "INSERT INTO payment (booking_id,amount_cents,status) VALUES ($1,3150,'succeeded')",
+    "INSERT INTO payment (booking_id,amount_cents,fee_cents,status) VALUES ($1,3150,150,'succeeded')",
     [bookingId],
   );
   await pool.query(

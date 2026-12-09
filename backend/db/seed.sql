@@ -231,19 +231,21 @@ JOIN service s ON s.id = v.service_id::uuid
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
--- Payments: amount_cents is the price charged at the time (copied from the service)
+-- Payments: amount_cents is what was charged at the time: the service price plus a EUR 1.50 platform fee.
+-- The VALUES below list the service price; fee_cents stores the fee that was charged with it.
 -- Covers succeeded, failed and pending payments, a retry on one booking,
 -- and payouts that are both pending and paid.
 -- ---------------------------------------------------------------------------
 
-INSERT INTO payment (id, booking_id, amount_cents, status, payout_status,
+INSERT INTO payment (id, booking_id, amount_cents, fee_cents, status, payout_status,
                      paid_out_at, payout_reference, created_at)
-SELECT v.id::uuid, v.booking_id::uuid, v.amount_cents, v.status, v.payout_status,
+SELECT v.id::uuid, v.booking_id::uuid, v.service_price_cents + 150, 150,
+       v.status, v.payout_status,
        now() - make_interval(days => v.paid_out_days_ago),   -- NULL when paid_out_days_ago is NULL
        v.payout_reference,
        now() - make_interval(days => v.created_days_ago)
 FROM (VALUES
-  -- id, booking, amount, status, payout_status, paid_out_days_ago, payout_reference, created_days_ago
+  -- id, booking, service price, status, payout_status, paid_out_days_ago, payout_reference, created_days_ago
   ('40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 1500, 'succeeded', 'paid',    8,    'SEED-TRANSFER-0001', 14),
   ('40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 4000, 'succeeded', 'pending', NULL, NULL,                9),
   ('40000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000003', 3000, 'succeeded', 'pending', NULL, NULL,                3),
@@ -253,7 +255,7 @@ FROM (VALUES
   ('40000000-0000-0000-0000-000000000007', '30000000-0000-0000-0000-000000000006', 2800, 'failed',    'pending', NULL, NULL,                6),
   ('40000000-0000-0000-0000-000000000008', '30000000-0000-0000-0000-000000000007', 1500, 'succeeded', 'pending', NULL, NULL,                5),
   ('40000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000008', 2500, 'succeeded', 'pending', NULL, NULL,                1)
-) AS v(id, booking_id, amount_cents, status, payout_status, paid_out_days_ago, payout_reference, created_days_ago)
+) AS v(id, booking_id, service_price_cents, status, payout_status, paid_out_days_ago, payout_reference, created_days_ago)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------

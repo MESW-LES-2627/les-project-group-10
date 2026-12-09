@@ -16,6 +16,7 @@ import type { MentorSlot } from '@/api/mentorSlots';
 import { useAuth } from '@/auth/useAuth';
 import type { AuthContextValue } from '@/auth/authContext';
 import { router } from '@/routes/router';
+import { fixtureQuote } from '../support/quote';
 
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: async () => null }));
 vi.mock('@/api/languages', () => ({
@@ -73,6 +74,7 @@ const mentor: Mentor = {
       description: 'd',
       duration: '60 min',
       price: 30,
+      quote: fixtureQuote(3000),
       availability: [],
     },
   ],

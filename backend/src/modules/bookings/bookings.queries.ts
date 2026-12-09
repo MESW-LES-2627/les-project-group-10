@@ -3,9 +3,9 @@ import { pool } from '../../db/pool.js';
 import { insertBookingNotification } from '../notifications/notifications.queries.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { quote } from '../pricing/pricing.queries.js';
 import type { StripeCheckoutInput } from './bookings.schemas.js';
 
-const PLATFORM_FEE_CENTS = 150;
 const RESERVATION_MINUTES = 10;
 
 type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
@@ -40,29 +40,50 @@ async function requireFreeSlot(client: PoolClient, slotId: string | undefined) {
   throw new HttpError(409, 'slot_unavailable', 'That time is no longer available');
 }
 
+type BookableService = Awaited<ReturnType<typeof findBookableService>>;
+
+// What the student is charged. The pricing module owns the fee rule: this only stores its result.
+type Charge = { amountCents: number; feeCents: number };
+
+async function chargeFor(client: PoolClient, service: BookableService): Promise<Charge> {
+  const { totalCents, feeCents } = await quote(service.price_cents, client);
+  return { amountCents: totalCents, feeCents };
+}
+
 async function insertPayment(
   client: PoolClient,
   bookingId: string,
-  amountCents: number,
+  charge: Charge,
   currency: string,
   idempotencyKey?: string,
 ) {
   await client.query(
-    `INSERT INTO payment (booking_id, amount_cents, currency, status, idempotency_key, reservation_expires_at)
-     VALUES ($1, $2, $3, 'pending', COALESCE($4, gen_random_uuid()),
-             clock_timestamp() + ($5 * interval '1 minute'))`,
-    [bookingId, amountCents, currency, idempotencyKey ?? null, RESERVATION_MINUTES],
+    `INSERT INTO payment (booking_id, amount_cents, fee_cents, currency, status, idempotency_key,
+                          reservation_expires_at)
+     VALUES ($1, $2, $3, $4, 'pending', COALESCE($5, gen_random_uuid()),
+             clock_timestamp() + ($6 * interval '1 minute'))`,
+    [
+      bookingId,
+      charge.amountCents,
+      charge.feeCents,
+      currency,
+      idempotencyKey ?? null,
+      RESERVATION_MINUTES,
+    ],
   );
 }
 
-export async function createPendingBooking(
+async function lockIdempotencyKey(client: PoolClient, idempotencyKey: string) {
+  await client.query('SELECT pg_advisory_xact_lock(1650812275, hashtext($1))', [idempotencyKey]);
+}
+
+// A repeated request with the same key returns the booking it already created. The same key
+// with different input is rejected.
+async function findReplayedBooking(
   client: PoolClient,
   userId: string,
   input: StripeCheckoutInput,
-) {
-  await client.query('SELECT pg_advisory_xact_lock(1650812275, hashtext($1))', [
-    input.idempotencyKey,
-  ]);
+): Promise<string | undefined> {
   const previous = await client.query<{
     booking_id: string;
     student_id: string;
@@ -78,24 +99,34 @@ export async function createPendingBooking(
     [input.idempotencyKey],
   );
   const existing = previous.rows[0];
-  if (existing) {
-    if (
-      existing.student_id !== userId ||
-      existing.service_id !== input.serviceId ||
-      existing.date !== input.date ||
-      existing.time !== input.time
-    ) {
-      throw new HttpError(409, 'idempotency_key_reused', 'Start a new payment attempt');
-    }
-    return existing.booking_id;
+  if (!existing) return undefined;
+  if (
+    existing.student_id !== userId ||
+    existing.service_id !== input.serviceId ||
+    existing.date !== input.date ||
+    existing.time !== input.time
+  ) {
+    throw new HttpError(409, 'idempotency_key_reused', 'Start a new payment attempt');
   }
+  return existing.booking_id;
+}
 
+async function requireStudent(client: PoolClient, userId: string) {
   const student = await client.query('SELECT 1 FROM student WHERE user_id = $1', [userId]);
   if (!student.rowCount)
     throw new HttpError(403, 'not_a_student', 'Only student accounts can book a session');
-  const service = await findBookableService(client, input.serviceId);
+}
+
+function rejectSelfBooking(service: BookableService, userId: string) {
   if (service.mentor_id === userId)
     throw new HttpError(400, 'self_booking', 'You cannot book your own session');
+}
+
+async function lockFreeSlot(
+  client: PoolClient,
+  service: BookableService,
+  input: StripeCheckoutInput,
+) {
   const slotResult = await client.query<{ id: string; starts_at: Date }>(
     `SELECT id, starts_at FROM mentor_availability_slot
       WHERE mentor_id = $1 AND service_id = $2
@@ -105,7 +136,15 @@ export async function createPendingBooking(
   );
   const slot = slotResult.rows[0];
   await requireFreeSlot(client, slot?.id);
+  return slot;
+}
 
+async function insertBooking(
+  client: PoolClient,
+  userId: string,
+  service: BookableService,
+  slot: { id: string; starts_at: Date },
+) {
   const booking = await client.query<{ id: string }>(
     `INSERT INTO booking (student_id, service_id, scheduled_at, status, availability_slot_id,
                            service_title, service_duration_minutes, service_price_cents)
@@ -120,11 +159,30 @@ export async function createPendingBooking(
       service.price_cents,
     ],
   );
-  const bookingId = booking.rows[0].id;
+  return booking.rows[0].id;
+}
+
+// Every step takes the same client, so they all run in one transaction and the locks are taken
+// in the order they are listed here.
+export async function createPendingBooking(
+  client: PoolClient,
+  userId: string,
+  input: StripeCheckoutInput,
+) {
+  await lockIdempotencyKey(client, input.idempotencyKey);
+  const replayed = await findReplayedBooking(client, userId, input);
+  if (replayed) return replayed;
+
+  await requireStudent(client, userId);
+  const service = await findBookableService(client, input.serviceId);
+  rejectSelfBooking(service, userId);
+  const slot = await lockFreeSlot(client, service, input);
+
+  const bookingId = await insertBooking(client, userId, service, slot);
   await insertPayment(
     client,
     bookingId,
-    service.price_cents + PLATFORM_FEE_CENTS,
+    await chargeFor(client, service),
     'eur',
     input.idempotencyKey,
   );
@@ -154,9 +212,10 @@ export async function retryBooking(
     id: string;
     status: PaymentStatus;
     amount_cents: number;
+    fee_cents: number;
     currency: string;
   }>(
-    'SELECT id, status, amount_cents, currency FROM payment WHERE booking_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1',
+    'SELECT id, status, amount_cents, fee_cents, currency FROM payment WHERE booking_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1',
     [bookingId],
   );
   if (
@@ -177,7 +236,13 @@ export async function retryBooking(
   );
   await requireFreeSlot(client, slot?.id);
   await client.query("UPDATE booking SET status = 'pending_payment' WHERE id = $1", [bookingId]);
-  await insertPayment(client, bookingId, previous.amount_cents, previous.currency);
+  // A retry charges what the student was first shown, even if the rate has changed since.
+  await insertPayment(
+    client,
+    bookingId,
+    { amountCents: previous.amount_cents, feeCents: previous.fee_cents },
+    previous.currency,
+  );
 }
 
 export type PendingPayment = {
@@ -311,6 +376,7 @@ export interface BookingRecord {
   scheduled_at: Date;
   payment_status: PaymentStatus;
   amount_cents: number;
+  fee_cents: number;
   service_id: string;
   service_title: string;
   duration_minutes: number;
@@ -322,12 +388,12 @@ export interface BookingRecord {
 
 // Use the booked service snapshot even if the mentor later changes it.
 const BOOKING_DETAILS_SQL = `
-  SELECT b.id, b.status, b.scheduled_at, p.status AS payment_status, p.amount_cents,
+  SELECT b.id, b.status, b.scheduled_at, p.status AS payment_status, p.amount_cents, p.fee_cents,
          b.service_id, b.service_title, b.service_duration_minutes AS duration_minutes,
          b.service_price_cents, p.id AS attempt_id,
          m.user_id AS mentor_id, u.username AS mentor_name, m.headline AS mentor_headline
     FROM booking b JOIN LATERAL (
-      SELECT id, status, amount_cents FROM payment WHERE booking_id = b.id
+      SELECT id, status, amount_cents, fee_cents FROM payment WHERE booking_id = b.id
        ORDER BY created_at DESC, id DESC LIMIT 1
     ) p ON true JOIN service s ON s.id = b.service_id JOIN mentor m ON m.user_id = s.mentor_id
       JOIN "user" u ON u.id = m.user_id`;

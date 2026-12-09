@@ -52,8 +52,8 @@ async function newBooking(
   );
   for (const payment of payments) {
     await pool.query(
-      `INSERT INTO payment (booking_id, status, amount_cents, stripe_payment_intent_id)
-       VALUES ($1, $2, 3150, $3)`,
+      `INSERT INTO payment (booking_id, status, amount_cents, fee_cents, stripe_payment_intent_id)
+       VALUES ($1, $2, 3150, 150, $3)`,
       [rows[0].id, payment, `pi_${randomUUID()}`],
     );
   }
