@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import EditMentorProfilePage from '@/pages/mentors/EditMentorProfilePage';
 import MentorServicesPage from '@/pages/dashboard/MentorServicesPage';
+import MentorPayoutsPage from '@/pages/dashboard/MentorPayoutsPage';
 import MentorPostsPage from '@/pages/dashboard/MentorPostsPage';
 import MentorPostPage from '@/pages/mentors/MentorPostPage';
 import LandingPage from '@/pages/landing/LandingPage';
@@ -152,6 +153,14 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <MentorPostsPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/payouts',
+    element: (
+      <RequireAuth>
+        <MentorPayoutsPage />
       </RequireAuth>
     ),
   },

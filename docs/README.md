@@ -5,6 +5,7 @@
 - [Admin user list](admin/admin-user-list.md)
 - [Stripe payments](payments/stripe.md)
 - [Student booking and payment history](payments/student-booking-history.md)
+- [Mentor payout tracking](payments/mentor-payout-tracking.md)
 - [Mentor session history](bookings/mentor-session-history.md)
 - [Session joining details](bookings/session-joining-details.md)
 - [Mentor service management](mentors/mentor-service-management.md)
