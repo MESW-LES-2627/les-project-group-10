@@ -55,15 +55,20 @@ async function insertPayment(
   );
 }
 
-export async function createPendingBooking(
+// One lock per idempotency key, held for the rest of the transaction, so concurrent
+// retries with the same key queue up instead of racing each other.
+async function lockIdempotencyKey(client: PoolClient, idempotencyKey: string) {
+  await client.query('SELECT pg_advisory_xact_lock(1650812275, hashtext($1))', [idempotencyKey]);
+}
+
+// Returns the booking id if this key was already used with the same input (replay),
+// throws if it was reused with different input, or returns undefined if the key is new.
+export async function findReplayedBooking(
   client: PoolClient,
   userId: string,
   input: StripeCheckoutInput,
 ) {
-  await client.query('SELECT pg_advisory_xact_lock(1650812275, hashtext($1))', [
-    input.idempotencyKey,
-  ]);
-  const previous = await client.query<{
+  const { rows } = await client.query<{
     booking_id: string;
     student_id: string;
     service_id: string;
@@ -77,36 +82,55 @@ export async function createPendingBooking(
       WHERE p.idempotency_key = $1`,
     [input.idempotencyKey],
   );
-  const existing = previous.rows[0];
-  if (existing) {
-    if (
-      existing.student_id !== userId ||
-      existing.service_id !== input.serviceId ||
-      existing.date !== input.date ||
-      existing.time !== input.time
-    ) {
-      throw new HttpError(409, 'idempotency_key_reused', 'Start a new payment attempt');
-    }
-    return existing.booking_id;
+  const existing = rows[0];
+  if (!existing) return undefined;
+  if (
+    existing.student_id !== userId ||
+    existing.service_id !== input.serviceId ||
+    existing.date !== input.date ||
+    existing.time !== input.time
+  ) {
+    throw new HttpError(409, 'idempotency_key_reused', 'Start a new payment attempt');
   }
+  return existing.booking_id;
+}
 
-  const student = await client.query('SELECT 1 FROM student WHERE user_id = $1', [userId]);
-  if (!student.rowCount)
+async function requireStudent(client: PoolClient, userId: string) {
+  const { rowCount } = await client.query('SELECT 1 FROM student WHERE user_id = $1', [userId]);
+  if (!rowCount)
     throw new HttpError(403, 'not_a_student', 'Only student accounts can book a session');
-  const service = await findBookableService(client, input.serviceId);
+}
+
+function rejectSelfBooking(service: { mentor_id: string }, userId: string) {
   if (service.mentor_id === userId)
     throw new HttpError(400, 'self_booking', 'You cannot book your own session');
-  const slotResult = await client.query<{ id: string; starts_at: Date }>(
+}
+
+async function lockFreeSlot(
+  client: PoolClient,
+  service: { mentor_id: string; id: string },
+  date: string,
+  time: string,
+) {
+  const { rows } = await client.query<{ id: string; starts_at: Date }>(
     `SELECT id, starts_at FROM mentor_availability_slot
       WHERE mentor_id = $1 AND service_id = $2
         AND starts_at = (($3::date + $4::time) AT TIME ZONE 'Europe/Lisbon')
         AND starts_at > clock_timestamp() FOR UPDATE`,
-    [service.mentor_id, service.id, input.date, input.time],
+    [service.mentor_id, service.id, date, time],
   );
-  const slot = slotResult.rows[0];
+  const slot = rows[0];
   await requireFreeSlot(client, slot?.id);
+  return slot;
+}
 
-  const booking = await client.query<{ id: string }>(
+async function insertBooking(
+  client: PoolClient,
+  userId: string,
+  service: { id: string; title: string; duration_minutes: number; price_cents: number },
+  slot: { id: string; starts_at: Date },
+) {
+  const { rows } = await client.query<{ id: string }>(
     `INSERT INTO booking (student_id, service_id, scheduled_at, status, availability_slot_id,
                            service_title, service_duration_minutes, service_price_cents)
      VALUES ($1, $2, $3, 'pending_payment', $4, $5, $6, $7) RETURNING id`,
@@ -120,14 +144,30 @@ export async function createPendingBooking(
       service.price_cents,
     ],
   );
-  const bookingId = booking.rows[0].id;
-  await insertPayment(
-    client,
-    bookingId,
-    service.price_cents + PLATFORM_FEE_CENTS,
-    'eur',
-    input.idempotencyKey,
-  );
+  return rows[0].id;
+}
+
+// Seam for the pricing module (scenario 4.1): today it's just the flat platform fee.
+function chargeFor(service: { price_cents: number }) {
+  return service.price_cents + PLATFORM_FEE_CENTS;
+}
+
+export async function createPendingBooking(
+  client: PoolClient,
+  userId: string,
+  input: StripeCheckoutInput,
+) {
+  await lockIdempotencyKey(client, input.idempotencyKey);
+  const replayed = await findReplayedBooking(client, userId, input);
+  if (replayed) return replayed;
+
+  await requireStudent(client, userId);
+  const service = await findBookableService(client, input.serviceId);
+  rejectSelfBooking(service, userId);
+  const slot = await lockFreeSlot(client, service, input.date, input.time);
+
+  const bookingId = await insertBooking(client, userId, service, slot);
+  await insertPayment(client, bookingId, chargeFor(service), 'eur', input.idempotencyKey);
   return bookingId;
 }
 

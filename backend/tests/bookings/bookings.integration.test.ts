@@ -16,7 +16,10 @@ import { app } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
 import { withTransaction } from '../../src/db/transaction.js';
 import { createSessionToken } from '../../src/modules/auth/session.js';
-import { createPendingBooking } from '../../src/modules/bookings/bookings.queries.js';
+import {
+  createPendingBooking,
+  findReplayedBooking,
+} from '../../src/modules/bookings/bookings.queries.js';
 import type Stripe from 'stripe';
 import { stripe } from '../../src/modules/bookings/stripe.js';
 
@@ -403,6 +406,37 @@ describe('checkout reconciliation and reservation lifecycle', () => {
     });
     expect(response.status).toBe(404);
     expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled();
+  });
+});
+
+describe('findReplayedBooking', () => {
+  it('replays the same booking for the same key and input', async () => {
+    const user = await student();
+    const input = await selection();
+    const id = await withTransaction((client) => createPendingBooking(client, user, input));
+
+    const replayed = await withTransaction((client) => findReplayedBooking(client, user, input));
+    expect(replayed).toBe(id);
+  });
+
+  it('rejects a reused key with different input', async () => {
+    const user = await student();
+    const input = await selection();
+    await withTransaction((client) => createPendingBooking(client, user, input));
+    const otherService = await selection();
+
+    await expect(
+      withTransaction((client) =>
+        findReplayedBooking(client, user, { ...input, serviceId: otherService.serviceId }),
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'idempotency_key_reused' });
+  });
+
+  it('returns undefined for a key that has not been used', async () => {
+    const user = await student();
+    const input = await selection();
+    const replayed = await withTransaction((client) => findReplayedBooking(client, user, input));
+    expect(replayed).toBeUndefined();
   });
 });
 
