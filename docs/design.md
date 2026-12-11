@@ -1157,7 +1157,7 @@ export async function createPendingBooking(client, userId, input) {
 
 _Expected improvement:_ each step can be read and changed alone, and the replay logic can get its own tests. _Risk:_ low, as long as every extracted function receives the same `client`, so all steps stay in one transaction and keep their locks in the same order. _Behaviour to preserve and tests:_ idempotent replays, rejection of a reused key, self booking and slot conflicts, all covered by [`bookings.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/bookings.integration.test.ts).
 
-**Implementation status.** Not done yet, planned in [#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80). It fits best in the same pull request as the platform fee change from scenario 4.1, because both touch this method.
+**Implementation status.** Done in [#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80). `createPendingBooking` now reads as the list of named steps shown above: `lockIdempotencyKey`, `findReplayedBooking`, `requireStudent`, `rejectSelfBooking`, `lockFreeSlot`, `insertBooking` and `chargeFor` were extracted, each taking the same `client` so every step still runs in one transaction with locks in the same order. The platform fee change from scenario 4.1 is not included; `chargeFor(service)` is the seam left for it. `findReplayedBooking` now has its own tests (replay, rejection, and new key) alongside the existing `bookings.integration.test.ts` coverage, which passes unchanged.
 
 ### 6.5. Duplicated Code: the two admin list queries
 
