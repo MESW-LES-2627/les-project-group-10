@@ -6,6 +6,8 @@ export interface BookingRecord {
   scheduled_at: string;
   payment_status: 'pending' | 'succeeded' | 'failed' | 'expired';
   amount_cents: number;
+  /** The platform fee charged with this booking's payment; amount_cents already includes it. */
+  fee_cents: number;
   service_id: string;
   service_title: string;
   service_price_cents: number;

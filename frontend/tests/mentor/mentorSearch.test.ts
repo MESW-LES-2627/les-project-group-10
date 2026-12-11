@@ -6,6 +6,7 @@ import {
   matchesMentorFilters,
   matchesMentorSearch,
 } from '@/lib/mentorSearch';
+import { fixtureQuote } from '../support/quote';
 
 function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
   return {
@@ -37,6 +38,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
         description: 'Practice interview sessions',
         duration: '60',
         price: 30,
+        quote: fixtureQuote(3000),
         availability: [],
       },
     ],
@@ -78,6 +80,7 @@ describe('matchesMentorFilters', () => {
           description: 'Intro chat',
           duration: '60 min',
           price: 1.02,
+          quote: fixtureQuote(102),
           availability: [],
         },
       ],
@@ -90,6 +93,7 @@ describe('matchesMentorFilters', () => {
           description: 'Deep dive',
           duration: '60 min',
           price: 80,
+          quote: fixtureQuote(8000),
           availability: [],
         },
       ],
@@ -109,6 +113,7 @@ describe('matchesMentorFilters', () => {
           description: 'Intro chat',
           duration: '60 min',
           price: 1.02,
+          quote: fixtureQuote(102),
           availability: [],
         },
       ],
@@ -121,6 +126,7 @@ describe('matchesMentorFilters', () => {
           description: 'Deep dive',
           duration: '60 min',
           price: 80,
+          quote: fixtureQuote(8000),
           availability: [],
         },
       ],

@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react';
 import { BookingPanel } from '@/components/mentors/BookingPanel';
 import type { MentorService } from '@/api/mentors';
 import { renderWithProviders } from '../support/render';
+import { fixtureQuote } from '../support/quote';
 
 const services: MentorService[] = [
   {
@@ -12,6 +13,7 @@ const services: MentorService[] = [
     description: 'Practice',
     duration: '60 min',
     price: 30,
+    quote: fixtureQuote(3000),
     availability: [{ date: '2024-01-08', times: ['09:00', '10:00'] }],
   },
   {
@@ -20,6 +22,7 @@ const services: MentorService[] = [
     description: 'Feedback',
     duration: '30 min',
     price: 15,
+    quote: fixtureQuote(1500),
     availability: [{ date: '2024-01-08', times: ['09:00', '10:00'] }],
   },
 ];
@@ -44,6 +47,29 @@ describe('BookingPanel', () => {
     expect(screen.getByText('€1.50')).toBeInTheDocument();
     expect(screen.getByText('Total')).toBeInTheDocument();
     expect(screen.getByText('€31.50')).toBeInTheDocument();
+  });
+
+  it('shows the fee and total the backend quoted, not a fixed fee', () => {
+    const service: MentorService = {
+      ...services[0]!,
+      price: 30,
+      quote: fixtureQuote(3000, 360),
+    };
+    renderWithProviders(
+      <BookingPanel
+        service={service}
+        date=""
+        time=""
+        onDateChange={vi.fn()}
+        onTimeChange={vi.fn()}
+        onContinue={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('€30.00')).toBeInTheDocument();
+    expect(screen.getByText('€3.60')).toBeInTheDocument();
+    expect(screen.getByText('€33.60')).toBeInTheDocument();
+    expect(screen.queryByText('€1.50')).not.toBeInTheDocument();
   });
 
   it('updates the displayed total when a different service is selected', () => {

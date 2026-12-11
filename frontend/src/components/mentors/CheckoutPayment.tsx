@@ -278,7 +278,7 @@ function CheckoutForm({
           </div>
           <div className="flex items-center justify-between font-sans text-sm text-ink-soft">
             <span>Platform fee</span>
-            <span>{formatEuro((booking.amount_cents - booking.service_price_cents) / 100)}</span>
+            <span>{formatEuro(booking.fee_cents / 100)}</span>
           </div>
           <div className="flex items-center justify-between font-sans text-base font-semibold text-ink">
             <span>Total</span>

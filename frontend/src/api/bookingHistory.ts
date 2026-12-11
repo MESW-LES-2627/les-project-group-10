@@ -18,6 +18,8 @@ export interface PaymentAttempt {
   id: string;
   status: 'pending' | 'succeeded' | 'failed' | 'expired';
   amount_cents: number;
+  /** The platform fee that was charged with this payment; amount_cents already includes it. */
+  fee_cents: number;
   currency: string;
   created_at: string;
 }

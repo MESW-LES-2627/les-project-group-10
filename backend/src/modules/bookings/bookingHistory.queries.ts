@@ -22,6 +22,7 @@ interface PaymentAttempt {
   id: string;
   status: PaymentStatus;
   amount_cents: number;
+  fee_cents: number;
   currency: string;
   created_at: string;
 }
@@ -46,7 +47,7 @@ const JOINING_DETAILS_FIELD = `CASE WHEN ${CAN_JOIN}
 const BOOKED_SESSION_FIELDS = `b.id, b.status, b.scheduled_at, b.service_title,
   b.service_duration_minutes AS duration_minutes`;
 const LATEST_PAYMENT_JOIN = `LEFT JOIN LATERAL (
-  SELECT id, status, amount_cents, currency, created_at
+  SELECT id, status, amount_cents, fee_cents, currency, created_at
   FROM payment WHERE booking_id = b.id
   ORDER BY created_at DESC, id DESC LIMIT 1
 ) p ON true`;
@@ -103,7 +104,7 @@ export async function findBookingHistoryDetails(bookingId: string, studentId: st
      COALESCE((
        SELECT json_agg(p ORDER BY p.created_at DESC, p.id DESC)
        FROM (
-         SELECT id, status, amount_cents, currency, created_at
+         SELECT id, status, amount_cents, fee_cents, currency, created_at
          FROM payment WHERE booking_id = b.id
        ) p
      ), '[]'::json) AS payments

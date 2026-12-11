@@ -58,8 +58,8 @@ async function newBooking(
     [studentId, serviceId, bookingStatus, startsIn],
   );
   await pool.query(
-    `INSERT INTO payment (booking_id, status, amount_cents, currency, stripe_payment_intent_id)
-     VALUES ($1, $2, 3000, 'eur', $3)`,
+    `INSERT INTO payment (booking_id, status, amount_cents, fee_cents, currency, stripe_payment_intent_id)
+     VALUES ($1, $2, 3000, 150, 'eur', $3)`,
     [rows[0].id, paymentStatus, `pi_${randomUUID()}`],
   );
   return rows[0].id;

@@ -75,7 +75,10 @@ export function DashboardSidebar({ open, onNavigate }: DashboardSidebarProps) {
         ]
       : []),
     ...(user?.isAdmin
-      ? [{ label: 'Users', icon: UsersRound, href: '/dashboard/admin/users' }]
+      ? [
+          { label: 'Users', icon: UsersRound, href: '/dashboard/admin/users' },
+          { label: 'Settings', icon: Settings, href: '/dashboard/admin/settings' },
+        ]
       : []),
   ];
 

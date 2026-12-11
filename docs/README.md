@@ -4,6 +4,7 @@
 
 - [Admin user list](admin/admin-user-list.md)
 - [Stripe payments](payments/stripe.md)
+- [Platform fee](pricing/platform-fee.md)
 - [Student booking and payment history](payments/student-booking-history.md)
 - [Mentor session history](bookings/mentor-session-history.md)
 - [Session joining details](bookings/session-joining-details.md)

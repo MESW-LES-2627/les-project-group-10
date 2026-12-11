@@ -507,7 +507,7 @@ Strong coupling is fine at a short distance, and a long distance is fine with we
 
 | Scenario                                                                                                       | Written            | Decision                                                                           | Status                                                                            |
 | -------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1) A platform fee written twice                    | End of iteration 1 | A backend pricing module owns the fee, and the frontend only shows what it returns | Planned in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62) |
+| [4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1) A platform fee written twice                    | End of iteration 1 | A backend pricing module owns the fee, and the frontend only shows what it returns | Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62)   |
 | [4.2](#42-scenario-2-mentor-search-that-runs-entirely-in-the-browser-iteration-2) Mentor search in the browser | End of iteration 2 | Search, filters and pagination move into one backend query                         | Planned in [#63](https://github.com/MESW-LES-2627/les-project-group-10/issues/63) |
 
 ### 4.1. Scenario 1: A platform fee written twice (Iteration 1)
@@ -596,7 +596,13 @@ We considered four options.
 - The fee starts to depend on more than the price, for example a lower fee for FEUP students or a promotion. `quote` would then take more input, and the different fee rules could become strategies inside the pricing module.
 - The payout rule changes so that the platform takes its share from the mentor instead of on top, like the 70/30 split on the first EventStorming board. Only `payoutFor` and `quote` would change. The booking module and the frontend would not.
 
-**Status (6 December 2026).** Not built. It is planned in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), which describes the settings screen and the percentage. Its acceptance criteria and design notes follow this decision: each payment stores the fee it charged, a student already in checkout pays the total they were shown, and the payout excludes the fee. Smell [6.4](#64-long-method-creatependingbooking) ([#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80)) is best done in the same pull request, since both change `createPendingBooking`.
+**Status (9 December 2026).** Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), as decided above. The guide is [platform-fee.md](pricing/platform-fee.md). Details that were settled while building it:
+
+- The rate is stored in basis points (1 basis point is 0.01 %), so the fee is worked out with whole numbers, and a half cent rounds up. A new database starts at 5 %.
+- `quote(servicePriceCents)` reads the rate itself. The calculation is a separate function without database access, `calculateQuote(servicePriceCents, feeBasisPoints)`, so the rule can be tested alone.
+- The `quote` of each service is part of the mentor profile response. The checkout response returns `fee_cents` with the booking.
+- A retry of a failed payment copies the amount and fee of the failed attempt, so it never charges a different total than the one the student was shown.
+- Smell [6.4](#64-long-method-creatependingbooking) was done in the same pull request, as suggested.
 
 ### 4.2. Scenario 2: Mentor search that runs entirely in the browser (Iteration 2)
 
@@ -1157,7 +1163,7 @@ export async function createPendingBooking(client, userId, input) {
 
 _Expected improvement:_ each step can be read and changed alone, and the replay logic can get its own tests. _Risk:_ low, as long as every extracted function receives the same `client`, so all steps stay in one transaction and keep their locks in the same order. _Behaviour to preserve and tests:_ idempotent replays, rejection of a reused key, self booking and slot conflicts, all covered by [`bookings.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/bookings.integration.test.ts).
 
-**Implementation status.** Not done yet, planned in [#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80). It fits best in the same pull request as the platform fee change from scenario 4.1, because both touch this method.
+**Implementation status.** Done in the pull request of [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), because both change this method ([#80](https://github.com/MESW-LES-2627/les-project-group-10/issues/80)). `createPendingBooking` now calls `lockIdempotencyKey`, `findReplayedBooking`, `requireStudent`, `findBookableService`, `rejectSelfBooking`, `lockFreeSlot`, `insertBooking` and `chargeFor` in that order, with the same `client`. `requireStudent` is not yet shared with 6.1.
 
 ### 6.5. Duplicated Code: the two admin list queries
 

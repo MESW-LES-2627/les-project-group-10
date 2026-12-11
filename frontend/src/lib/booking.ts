@@ -1,7 +1,5 @@
 import type { Mentor, MentorService } from '@/api/mentors';
 
-export const PLATFORM_FEE = 1.5;
-
 export interface BookingSelection {
   serviceId: string;
   date: string;
@@ -31,6 +29,11 @@ export function sessionRange(start: string, duration: string) {
 
 export function formatEuro(amount: number) {
   return `€${amount.toFixed(2)}`;
+}
+
+/** Formats an amount of cents, such as the fee or total the backend returns. */
+export function formatCents(cents: number) {
+  return formatEuro(cents / 100);
 }
 
 const lisbonDateTime = new Intl.DateTimeFormat('en-GB', {
@@ -146,10 +149,6 @@ export function readSelection(
   const slot = service?.availability.find((item) => item.date === date);
   if (!service || !slot || !slot.times.includes(time)) return null;
   return { service, date, time };
-}
-
-export function sessionTotal(price: number) {
-  return price + PLATFORM_FEE;
 }
 
 export function downloadTextFile(filename: string, contents: string, type: string) {

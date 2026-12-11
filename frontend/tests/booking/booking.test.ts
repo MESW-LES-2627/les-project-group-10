@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Mentor, MentorService } from '@/api/mentors';
 import {
-  PLATFORM_FEE,
   addMinutes,
+  formatCents,
   formatEuro,
   parseDurationMinutes,
   readSelection,
   selectionSearch,
   sessionRange,
-  sessionTotal,
   shiftWeek,
   startOfWeek,
   weekDates,
 } from '@/lib/booking';
+import { fixtureQuote } from '../support/quote';
 
 describe('parseDurationMinutes', () => {
   it('extracts the number of minutes from a duration string', () => {
@@ -52,9 +52,11 @@ describe('formatEuro', () => {
   });
 });
 
-describe('sessionTotal', () => {
-  it('adds the platform fee to the price', () => {
-    expect(sessionTotal(30)).toBe(30 + PLATFORM_FEE);
+describe('formatCents', () => {
+  it('formats an amount the backend sent in cents', () => {
+    expect(formatCents(150)).toBe('€1.50');
+    expect(formatCents(3360)).toBe('€33.60');
+    expect(formatCents(0)).toBe('€0.00');
   });
 });
 
@@ -93,6 +95,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
     description: 'Practice interview',
     duration: '60 minutes',
     price: 30,
+    quote: fixtureQuote(3000),
     availability: [{ date: '2024-01-08', times: ['09:00', '10:00'] }],
   };
 
