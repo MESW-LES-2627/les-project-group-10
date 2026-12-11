@@ -598,7 +598,7 @@ We considered four options.
 
 **Status (9 December 2026).** Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), as decided above. The guide is [platform-fee.md](pricing/platform-fee.md). Details that the decision left open:
 
-- The rate is stored in basis points (1 basis point is 0.01 %), so the fee is worked out with whole numbers, and a half cent rounds up. A new database starts at 10 %.
+- The rate is stored in basis points (1 basis point is 0.01 %), so the fee is worked out with whole numbers, and a half cent rounds up. A new database starts at 5 %.
 - `quote(servicePriceCents)` reads the rate itself. The calculation is a separate function without database access, `calculateQuote(servicePriceCents, feeBasisPoints)`, so the rule can be tested alone.
 - The `quote` of each service is part of the mentor profile response. The checkout response returns `fee_cents` with the booking.
 - A retry of a failed payment copies the amount and fee of the failed attempt, so it never charges a different total than the one the student was shown.

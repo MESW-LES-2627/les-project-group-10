@@ -11,8 +11,8 @@ CREATE TABLE platform_fee_setting (
   updated_by       UUID        REFERENCES admin (user_id) ON DELETE SET NULL
 );
 
--- Starting rate for a new database: 10 %. An administrator changes it from the settings screen.
-INSERT INTO platform_fee_setting (fee_basis_points) VALUES (1000);
+-- Starting rate for a new database: 5 %. An administrator changes it from the settings screen.
+INSERT INTO platform_fee_setting (fee_basis_points) VALUES (500);
 
 -- Payments made before this change were all charged the flat EUR 1.50 fee.
 ALTER TABLE payment ADD COLUMN fee_cents INTEGER;

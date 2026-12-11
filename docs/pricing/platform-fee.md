@@ -10,7 +10,7 @@ service price without the fee. The design reasoning is in
 - The fee is `service price × rate`, rounded to the nearest cent (a half cent rounds up). The total
   is the service price plus the fee. This is the total Stripe charges.
 - The rate is between 0 % and 100 %, with at most two decimals (for example `12.5`).
-- A new database starts at **10 %**. Change it on the settings screen.
+- A new database starts at **5 %**. Change it on the settings screen.
 - Every payment stores the fee it charged (`payment.fee_cents`). Changing the rate never changes a
   payment that already exists, and the booking views show the stored fee, not today's rate.
 - A student already in checkout pays the total they were shown. The payment is created with its
