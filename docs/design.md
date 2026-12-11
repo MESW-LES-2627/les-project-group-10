@@ -596,7 +596,7 @@ We considered four options.
 - The fee starts to depend on more than the price, for example a lower fee for FEUP students or a promotion. `quote` would then take more input, and the different fee rules could become strategies inside the pricing module.
 - The payout rule changes so that the platform takes its share from the mentor instead of on top, like the 70/30 split on the first EventStorming board. Only `payoutFor` and `quote` would change. The booking module and the frontend would not.
 
-**Status (9 December 2026).** Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), as decided above. The guide is [platform-fee.md](pricing/platform-fee.md). Details that the decision left open:
+**Status (9 December 2026).** Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62), as decided above. The guide is [platform-fee.md](pricing/platform-fee.md). Details that were settled while building it:
 
 - The rate is stored in basis points (1 basis point is 0.01 %), so the fee is worked out with whole numbers, and a half cent rounds up. A new database starts at 5 %.
 - `quote(servicePriceCents)` reads the rate itself. The calculation is a separate function without database access, `calculateQuote(servicePriceCents, feeBasisPoints)`, so the rule can be tested alone.
