@@ -1,155 +1,112 @@
 import { describe, expect, it } from 'vitest';
-import type { Mentor } from '@/api/mentors';
 import {
-  DEFAULT_MENTOR_FILTERS,
-  lowestServicePrice,
-  matchesMentorFilters,
-  matchesMentorSearch,
+  DEFAULT_MENTOR_SEARCH,
+  formatPriceCents,
+  isSearching,
+  priceSliderBounds,
+  searchParamsFromState,
+  searchStateFromParams,
 } from '@/lib/mentorSearch';
+import type { MentorSearchState } from '@/lib/mentorSearch';
 
-function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
-  return {
-    id: 'mentor-1',
-    initials: 'JD',
-    avatarTone: 'primary',
-    name: 'Jane Doe',
-    verified: true,
-    headline: 'Engineer',
-    role: 'Mentor',
-    rating: 5,
-    averageRating: 5,
-    reviewCount: 1,
-    sessionCount: 1,
-    location: 'Porto',
-    languages: 'English',
-    replyTime: '1 hour',
-    nextAvailable: 'Today',
-    subjects: ['Software Engineering'],
-    skills: ['TypeScript', 'React'],
-    tags: [],
-    bio: 'Bio',
-    about: 'About',
-    experience: [],
-    services: [
-      {
-        id: 's1',
-        title: 'Mock Interview',
-        description: 'Practice interview sessions',
-        duration: '60',
-        price: 30,
-        availability: [],
-      },
-    ],
-    posts: [],
-    reviews: [],
-    ...overrides,
-  };
-}
-
-describe('matchesMentorSearch', () => {
-  it('matches everything on an empty query', () => {
-    expect(matchesMentorSearch(buildMentor(), '')).toBe(true);
-    expect(matchesMentorSearch(buildMentor(), '   ')).toBe(true);
+describe('search criteria and the URL', () => {
+  it('has no parameters for the default search', () => {
+    expect(searchParamsFromState(DEFAULT_MENTOR_SEARCH).toString()).toBe('');
+    expect(searchStateFromParams(new URLSearchParams(''))).toEqual({
+      ...DEFAULT_MENTOR_SEARCH,
+      priceMin: undefined,
+      priceMax: undefined,
+    });
   });
 
-  it('matches case-insensitively', () => {
-    expect(matchesMentorSearch(buildMentor(), 'JANE')).toBe(true);
-    expect(matchesMentorSearch(buildMentor(), 'typescript')).toBe(true);
+  it('writes and reads every criterion', () => {
+    const state: MentorSearchState = {
+      q: 'cálculo',
+      subjects: ['Mathematics', 'Data Science and AI'],
+      languages: ['English'],
+      priceMin: 500,
+      priceMax: 2000,
+      sort: 'price',
+      page: 3,
+    };
+
+    const params = searchParamsFromState(state);
+
+    expect(params.getAll('subjects')).toEqual(['Mathematics', 'Data Science and AI']);
+    expect(params.get('priceMin')).toBe('500');
+    expect(searchStateFromParams(new URLSearchParams(params.toString()))).toEqual(state);
   });
 
-  it('returns false when a query word matches nothing', () => {
-    expect(matchesMentorSearch(buildMentor(), 'python')).toBe(false);
+  it('writes the price limits only when they are set, including a limit of 0', () => {
+    expect(searchParamsFromState({ ...DEFAULT_MENTOR_SEARCH }).has('priceMin')).toBe(false);
+    expect(searchParamsFromState({ ...DEFAULT_MENTOR_SEARCH, priceMin: 0 }).get('priceMin')).toBe(
+      '0',
+    );
   });
 
-  it('requires every query word to match', () => {
-    expect(matchesMentorSearch(buildMentor(), 'jane python')).toBe(false);
-    expect(matchesMentorSearch(buildMentor(), 'jane react')).toBe(true);
+  it('trims the search text and leaves out page 1 and relevance sorting', () => {
+    const params = searchParamsFromState({ ...DEFAULT_MENTOR_SEARCH, q: '  sql  ' });
+
+    expect(params.toString()).toBe('q=sql');
+  });
+
+  it('falls back to the defaults for invalid values', () => {
+    const state = searchStateFromParams(
+      new URLSearchParams('page=0&sort=rating&priceMin=-1&priceMax=1.5&subjects='),
+    );
+
+    expect(state).toMatchObject({
+      page: 1,
+      sort: 'relevance',
+      priceMin: undefined,
+      priceMax: undefined,
+      subjects: [],
+    });
+    expect(searchStateFromParams(new URLSearchParams('page=2.5')).page).toBe(1);
   });
 });
 
-describe('matchesMentorFilters', () => {
-  it('includes mentors priced below €10 or above €50 under default filters', () => {
-    const lowPriceMentor = buildMentor({
-      name: 'Debabrata Roy',
-      services: [
-        {
-          id: 's-low',
-          title: 'Mentor call',
-          description: 'Intro chat',
-          duration: '60 min',
-          price: 1.02,
-          availability: [],
-        },
-      ],
-    });
-    const highPriceMentor = buildMentor({
-      services: [
-        {
-          id: 's-high',
-          title: 'Architecture review',
-          description: 'Deep dive',
-          duration: '60 min',
-          price: 80,
-          availability: [],
-        },
-      ],
-    });
-
-    expect(matchesMentorFilters(lowPriceMentor, '', DEFAULT_MENTOR_FILTERS)).toBe(true);
-    expect(matchesMentorFilters(lowPriceMentor, 'debabrata', DEFAULT_MENTOR_FILTERS)).toBe(true);
-    expect(matchesMentorFilters(highPriceMentor, '', DEFAULT_MENTOR_FILTERS)).toBe(true);
+describe('isSearching', () => {
+  it('is false while browsing, even when sorted or on a later page', () => {
+    expect(isSearching({ ...DEFAULT_MENTOR_SEARCH, sort: 'price', page: 2 })).toBe(false);
+    expect(isSearching({ ...DEFAULT_MENTOR_SEARCH, q: '   ' })).toBe(false);
   });
 
-  it('excludes mentors outside narrowed price bounds', () => {
-    const lowPriceMentor = buildMentor({
-      services: [
-        {
-          id: 's-low',
-          title: 'Mentor call',
-          description: 'Intro chat',
-          duration: '60 min',
-          price: 1.02,
-          availability: [],
-        },
-      ],
-    });
-    const highPriceMentor = buildMentor({
-      services: [
-        {
-          id: 's-high',
-          title: 'Architecture review',
-          description: 'Deep dive',
-          duration: '60 min',
-          price: 80,
-          availability: [],
-        },
-      ],
-    });
+  it.each([
+    ['search text', { q: 'sql' }],
+    ['a subject', { subjects: ['Physics'] }],
+    ['a language', { languages: ['English'] }],
+    ['a minimum price', { priceMin: 0 }],
+    ['a maximum price', { priceMax: 100 }],
+  ])('is true with %s', (_name, patch) => {
+    expect(isSearching({ ...DEFAULT_MENTOR_SEARCH, ...patch })).toBe(true);
+  });
+});
 
-    expect(
-      matchesMentorFilters(lowPriceMentor, '', { ...DEFAULT_MENTOR_FILTERS, priceMin: 5 }),
-    ).toBe(false);
-    expect(
-      matchesMentorFilters(highPriceMentor, '', { ...DEFAULT_MENTOR_FILTERS, priceMax: 45 }),
-    ).toBe(false);
+describe('formatPriceCents', () => {
+  it('shows whole euros without cents and other prices with two decimals', () => {
+    expect(formatPriceCents(1500)).toBe('€15');
+    expect(formatPriceCents(102)).toBe('€1.02');
+    expect(formatPriceCents(50)).toBe('€0.50');
+    expect(formatPriceCents(100_000)).toBe('€1000');
+  });
+});
+
+describe('priceSliderBounds', () => {
+  it('rounds the ends outwards so every price in the data is inside', () => {
+    expect(priceSliderBounds({ min: 150, max: 4210 })).toEqual({ min: 1, max: 43, step: 1 });
   });
 
-  it('handles mentors with no active services cleanly', () => {
-    const noServicesMentor = buildMentor({ services: [] });
-    expect(lowestServicePrice(noServicesMentor)).toBeNull();
-    expect(matchesMentorFilters(noServicesMentor, '', DEFAULT_MENTOR_FILTERS)).toBe(true);
-    expect(
-      matchesMentorFilters(noServicesMentor, '', { ...DEFAULT_MENTOR_FILTERS, priceMin: 5 }),
-    ).toBe(false);
+  it('uses a bigger step for a wide range', () => {
+    expect(priceSliderBounds({ min: 50, max: 100_000 })).toEqual({ min: 0, max: 1000, step: 10 });
+    expect(priceSliderBounds({ min: 500, max: 6000 })).toEqual({ min: 5, max: 60, step: 5 });
   });
 
-  it('matches full language names as stored in the database', () => {
-    const mentor = buildMentor({ languages: 'Portuguese, English' });
-    expect(
-      matchesMentorFilters(mentor, '', { ...DEFAULT_MENTOR_FILTERS, languages: ['Portuguese'] }),
-    ).toBe(true);
-    expect(
-      matchesMentorFilters(mentor, '', { ...DEFAULT_MENTOR_FILTERS, languages: ['Spanish'] }),
-    ).toBe(false);
+  it('still draws a range when there is a single price', () => {
+    const { min, max } = priceSliderBounds({ min: 2500, max: 2500 });
+
+    expect(max).toBeGreaterThan(min);
+    expect(min).toBeLessThanOrEqual(25);
+    expect(max).toBeGreaterThanOrEqual(25);
   });
 });

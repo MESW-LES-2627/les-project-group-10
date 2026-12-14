@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toMentor } from '@/api/mentors';
 import type { MentorProfileResponse } from '@/api/mentors';
-import { formatRating, meetsMinimumRating, reviewCountLabel } from '@/lib/mentorRating';
+import { formatRating, reviewCountLabel } from '@/lib/mentorRating';
 
 const profile: MentorProfileResponse = {
   id: 'mentor-1',
@@ -15,25 +15,6 @@ const profile: MentorProfileResponse = {
   subjects: [],
   services: [],
 };
-
-describe('meetsMinimumRating', () => {
-  it('includes every mentor, rated or not, while no rating filter is active', () => {
-    expect(meetsMinimumRating({ averageRating: null }, 0)).toBe(true);
-    expect(meetsMinimumRating({ averageRating: 1 }, 0)).toBe(true);
-  });
-
-  it('excludes unrated mentors while a rating filter is active', () => {
-    expect(meetsMinimumRating({ averageRating: null }, 3)).toBe(false);
-  });
-
-  it('compares the unrounded average with the threshold', () => {
-    // 4.45 is shown as 4.5 but is below 4.5
-    expect(meetsMinimumRating({ averageRating: 4.45 }, 4.5)).toBe(false);
-    expect(meetsMinimumRating({ averageRating: 4.5 }, 4.5)).toBe(true);
-    expect(meetsMinimumRating({ averageRating: 14 / 3 }, 4.5)).toBe(true);
-    expect(meetsMinimumRating({ averageRating: 3.999 }, 4)).toBe(false);
-  });
-});
 
 describe('rating labels', () => {
   it('always shows one decimal place', () => {

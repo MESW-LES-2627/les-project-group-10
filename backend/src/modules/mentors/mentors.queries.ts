@@ -193,18 +193,6 @@ export async function findPublicMentor(id: string) {
   };
 }
 
-export async function findPublicMentors() {
-  const { rows } = await pool.query<{ id: string }>(
-    `SELECT m.user_id AS id
-       FROM mentor m
-       JOIN "user" u ON u.id = m.user_id
-      WHERE m.onboarding_finished AND NOT u.is_banned AND NOT u.is_deleted
-      ORDER BY u.username`,
-  );
-  const mentors = await Promise.all(rows.map(({ id }) => findPublicMentor(id)));
-  return mentors.filter((mentor) => mentor !== undefined);
-}
-
 async function findEditableProfile(client: PoolClient, userId: string) {
   const { rows } = await client.query<MentorProfileInput & { onboardingFinished: boolean }>(
     `SELECT headline, bio, skills,

@@ -7,11 +7,12 @@ import { parseBody } from '../../middleware/validate.js';
 import {
   completeOnboarding,
   findPublicMentor,
-  findPublicMentors,
   findProfileEditor,
   updateMentorProfile,
 } from './mentors.queries.js';
 import { mentorOnboardingSchema, mentorProfileSchema } from './mentors.schemas.js';
+import { findMentorSearchOptions, searchMentors } from './mentors.search.queries.js';
+import { mentorSearchSchema } from './mentors.search.schemas.js';
 import {
   createMentorSlot,
   deleteMentorSlot,
@@ -151,11 +152,20 @@ mentorsRouter.delete('/me/posts/:id', requireAuth, async (req, res) => {
   res.status(204).end();
 });
 
-// A mentor's public profile. Anyone can read it, logged in or not.
-mentorsRouter.get('/', async (_req, res) => {
+// Mentor search: one page of result cards plus the total. Public, like the profile.
+mentorsRouter.get('/', async (req, res) => {
+  const criteria = parseBody(mentorSearchSchema, req.query);
   res.set('Cache-Control', 'no-store');
-  res.json({ mentors: await findPublicMentors() });
+  res.json(await searchMentors(criteria));
 });
+
+// What the search filters can offer, read from the stored mentors.
+mentorsRouter.get('/search/options', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await findMentorSearchOptions());
+});
+
+// A mentor's public profile. Anyone can read it, logged in or not.
 
 mentorsRouter.get('/:id/posts/:postId', async (req, res) => {
   const mentorId = z.guid().safeParse(req.params.id);

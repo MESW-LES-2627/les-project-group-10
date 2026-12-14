@@ -1,87 +1,106 @@
-import type { Mentor } from '@/api/mentors';
-import { meetsMinimumRating } from './mentorRating';
+import { formatEuro } from './booking';
 
-export const MENTOR_PRICE_FILTER_MIN = 0;
-export const MENTOR_PRICE_FILTER_MAX = 50;
-export const MENTOR_PRICE_FILTER_STEP = 5;
+/**
+ * The mentor search criteria. The backend owns the search rules: this file only describes
+ * the criteria, and turns them to and from query parameters (the page URL and the API use the
+ * same names). Prices are in cents, like the API.
+ */
+
+export const MENTOR_PAGE_SIZE = 10;
+
+export type MentorSort = 'relevance' | 'price';
 
 export interface MentorFiltersState {
   subjects: string[];
-  priceMin: number;
-  priceMax: number;
-  minRating: number;
   languages: string[];
+  /** Cheapest starting price wanted, in cents; undefined means no lower limit. */
+  priceMin?: number;
+  /** Most expensive starting price wanted, in cents; undefined means no upper limit. */
+  priceMax?: number;
+}
+
+export interface MentorSearchState extends MentorFiltersState {
+  q: string;
+  sort: MentorSort;
+  page: number;
 }
 
 export const DEFAULT_MENTOR_FILTERS: MentorFiltersState = {
   subjects: [],
-  priceMin: MENTOR_PRICE_FILTER_MIN,
-  priceMax: MENTOR_PRICE_FILTER_MAX,
-  minRating: 0,
   languages: [],
 };
 
-const LANGUAGE_CODES: Record<string, string> = {
-  Portuguese: 'PT',
-  English: 'EN',
-  Spanish: 'ES',
+export const DEFAULT_MENTOR_SEARCH: MentorSearchState = {
+  ...DEFAULT_MENTOR_FILTERS,
+  q: '',
+  sort: 'relevance',
+  page: 1,
 };
 
-function normalize(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function parseCents(value: string | null): number | undefined {
+  return value !== null && /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
-export function lowestServicePrice(mentor: Mentor): number | null {
-  if (mentor.services.length === 0) return null;
-  return Math.min(...mentor.services.map((service) => service.price));
+/** Reads the criteria from query parameters; anything invalid falls back to its default. */
+export function searchStateFromParams(params: URLSearchParams): MentorSearchState {
+  const page = Number(params.get('page'));
+  return {
+    q: params.get('q') ?? '',
+    subjects: params.getAll('subjects').filter(Boolean),
+    languages: params.getAll('languages').filter(Boolean),
+    priceMin: parseCents(params.get('priceMin')),
+    priceMax: parseCents(params.get('priceMax')),
+    sort: params.get('sort') === 'price' ? 'price' : 'relevance',
+    page: Number.isInteger(page) && page >= 1 ? page : 1,
+  };
 }
 
-/** Every query word must partially match one of the mentor's searchable fields. */
-export function matchesMentorSearch(mentor: Mentor, query: string): boolean {
-  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
-
-  const fields = [
-    mentor.name,
-    ...mentor.skills,
-    ...mentor.subjects,
-    ...mentor.services.flatMap((service) => [service.title, service.description]),
-  ].map(normalize);
-
-  return words.every((word) => fields.some((field) => field.includes(word)));
+/** Writes the criteria as query parameters, leaving out what is still at its default. */
+export function searchParamsFromState(state: MentorSearchState): URLSearchParams {
+  const params = new URLSearchParams();
+  const q = state.q.trim();
+  if (q) params.set('q', q);
+  for (const subject of state.subjects) params.append('subjects', subject);
+  for (const language of state.languages) params.append('languages', language);
+  if (state.priceMin !== undefined) params.set('priceMin', String(state.priceMin));
+  if (state.priceMax !== undefined) params.set('priceMax', String(state.priceMax));
+  if (state.sort !== 'relevance') params.set('sort', state.sort);
+  if (state.page > 1) params.set('page', String(state.page));
+  return params;
 }
 
-/** Checks query and sidebar filters; `priceMax >= MENTOR_PRICE_FILTER_MAX` acts as `€50+`. */
-export function matchesMentorFilters(
-  mentor: Mentor,
-  query: string,
-  filters: MentorFiltersState,
-): boolean {
-  const matchesQuery = matchesMentorSearch(mentor, query);
-  const matchesSubjects =
-    filters.subjects.length === 0 ||
-    mentor.subjects.some((subject) => filters.subjects.includes(subject));
+/** Whether the student is searching or filtering, as opposed to browsing every mentor. */
+export function isSearching(state: MentorSearchState): boolean {
+  return (
+    state.q.trim() !== '' ||
+    state.subjects.length > 0 ||
+    state.languages.length > 0 ||
+    state.priceMin !== undefined ||
+    state.priceMax !== undefined
+  );
+}
 
-  const lowestPrice = lowestServicePrice(mentor);
-  const atDefaultMin = filters.priceMin <= MENTOR_PRICE_FILTER_MIN;
-  const atOpenMax = filters.priceMax >= MENTOR_PRICE_FILTER_MAX;
-  const matchesPrice =
-    lowestPrice === null
-      ? atDefaultMin && atOpenMax
-      : lowestPrice >= filters.priceMin && (atOpenMax || lowestPrice <= filters.priceMax);
+/** "€15" for whole euros, "€1.02" otherwise. */
+export function formatPriceCents(cents: number): string {
+  return formatEuro(cents / 100).replace('.00', '');
+}
 
-  const matchesRating = meetsMinimumRating(mentor, filters.minRating);
+export interface PriceSliderBounds {
+  /** In whole euros. */
+  min: number;
+  max: number;
+  step: number;
+}
 
-  const normalizedMentorLanguages = normalize(mentor.languages);
-  const matchesLanguages =
-    filters.languages.length === 0 ||
-    filters.languages.some((language) => {
-      const code = LANGUAGE_CODES[language];
-      return (
-        normalizedMentorLanguages.includes(normalize(language)) ||
-        (code ? mentor.languages.includes(code) : false)
-      );
-    });
-
-  return matchesQuery && matchesSubjects && matchesPrice && matchesRating && matchesLanguages;
+/**
+ * The price slider works in whole euros: the ends are rounded outwards so every starting
+ * price in the data is inside, and the step grows with the span so the slider stays usable.
+ */
+export function priceSliderBounds(range: { min: number; max: number }): PriceSliderBounds {
+  const spanEuros = Math.ceil(range.max / 100) - Math.floor(range.min / 100);
+  const step = spanEuros <= 50 ? 1 : spanEuros <= 250 ? 5 : 10;
+  const min = Math.floor(range.min / 100 / step) * step;
+  let max = Math.ceil(range.max / 100 / step) * step;
+  if (max <= min) max = min + step; // a single price still needs a range to draw
+  return { min, max, step };
 }
