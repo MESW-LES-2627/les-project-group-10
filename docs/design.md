@@ -1115,7 +1115,7 @@ There is no `switch` keyword, but these are the signs of the smell: a function b
 
 _Expected improvement:_ each query is readable on its own, and invalid combinations can no longer be expressed. _Risk:_ these queries lock rows and run concurrently, so the split must keep the same locks (`FOR UPDATE OF b, p`) and the same transaction boundaries. _Behaviour to preserve and tests:_ the reconciliation results and race handling, covered by [`payments.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/payments.test.ts), [`payment-result.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/payment-result.test.ts) and the race tests in [`bookings.integration.test.ts`](https://github.com/MESW-LES-2627/les-project-group-10/blob/b3fdc7c1e77f94215255cc3888de906f1f427c0e/backend/tests/bookings/bookings.integration.test.ts#L254-L375).
 
-**Implementation status.** Not done yet, planned in [#79](https://github.com/MESW-LES-2627/les-project-group-10/issues/79), together with step 2 of 6.2, since they touch the same functions.
+**Implementation status.** Done in [#79](https://github.com/MESW-LES-2627/les-project-group-10/issues/79). `findPendingStripePayments` was split into `findPendingPaymentsForStudent`, `findExpiredPaymentsForCheckoutSlot` and `findExpiredPaymentsForRetrySlot`; `finishAttempt` was split into `findAttemptByIntent`, `findUnattachedExpiredAttempt` and `applyOutcome`; `PaymentScope` was replaced with a tagged union.
 
 ### 6.4. Long Method: `createPendingBooking`
 

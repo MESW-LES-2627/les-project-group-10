@@ -193,44 +193,61 @@ export type PendingPayment = {
   currency: string;
 };
 
-export type PaymentScope = {
-  studentId: string;
-  bookingId?: string;
-  checkout?: StripeCheckoutInput;
-  retrySlot?: boolean;
-};
+export type PaymentScope =
+  | { kind: 'student'; studentId: string; bookingId?: string }
+  | { kind: 'checkout'; checkout: StripeCheckoutInput }
+  | { kind: 'retry'; studentId: string; bookingId: string };
 
-export async function findPendingStripePayments(scope: PaymentScope) {
+const PENDING_PAYMENT_COLUMNS = `
+  SELECT p.id, p.booking_id, p.stripe_payment_intent_id, p.stripe_creation_started_at,
+         p.reservation_expires_at, p.amount_cents, p.currency
+    FROM payment p JOIN booking b ON b.id = p.booking_id
+   WHERE p.status = 'pending' AND b.status = 'pending_payment'`;
+
+export async function findPendingPaymentsForStudent(studentId: string, bookingId?: string) {
   const { rows } = await pool.query<PendingPayment>(
-    `SELECT p.id, p.booking_id, p.stripe_payment_intent_id, p.stripe_creation_started_at,
-            p.reservation_expires_at, p.amount_cents, p.currency
-       FROM payment p JOIN booking b ON b.id = p.booking_id
-      WHERE p.status = 'pending' AND b.status = 'pending_payment'
-        AND CASE WHEN $3::uuid IS NOT NULL THEN
-          p.reservation_expires_at <= clock_timestamp()
-          AND NOT EXISTS (SELECT 1 FROM payment WHERE idempotency_key = $3)
-          AND b.availability_slot_id IN (
-            SELECT slot.id FROM mentor_availability_slot slot JOIN service s ON s.mentor_id = slot.mentor_id
-             WHERE s.id = $4 AND slot.starts_at = (($5::date + $6::time) AT TIME ZONE 'Europe/Lisbon')
-          )
-        WHEN $7::boolean THEN
-          p.reservation_expires_at <= clock_timestamp() AND b.availability_slot_id = (
-            SELECT availability_slot_id FROM booking WHERE id = $2 AND student_id = $1
-          )
-        ELSE
-          b.student_id = $1 AND ($2::uuid IS NULL OR b.id = $2)
-        END`,
-    [
-      scope.studentId,
-      scope.bookingId ?? null,
-      scope.checkout?.idempotencyKey ?? null,
-      scope.checkout?.serviceId ?? null,
-      scope.checkout?.date ?? null,
-      scope.checkout?.time ?? null,
-      scope.retrySlot ?? false,
-    ],
+    `${PENDING_PAYMENT_COLUMNS}
+      AND b.student_id = $1 AND ($2::uuid IS NULL OR b.id = $2)`,
+    [studentId, bookingId ?? null],
   );
   return rows;
+}
+
+export async function findExpiredPaymentsForCheckoutSlot(checkout: StripeCheckoutInput) {
+  const { rows } = await pool.query<PendingPayment>(
+    `${PENDING_PAYMENT_COLUMNS}
+      AND p.reservation_expires_at <= clock_timestamp()
+      AND NOT EXISTS (SELECT 1 FROM payment WHERE idempotency_key = $1)
+      AND b.availability_slot_id IN (
+        SELECT slot.id FROM mentor_availability_slot slot JOIN service s ON s.mentor_id = slot.mentor_id
+         WHERE s.id = $2 AND slot.starts_at = (($3::date + $4::time) AT TIME ZONE 'Europe/Lisbon')
+      )`,
+    [checkout.idempotencyKey, checkout.serviceId, checkout.date, checkout.time],
+  );
+  return rows;
+}
+
+export async function findExpiredPaymentsForRetrySlot(studentId: string, bookingId: string) {
+  const { rows } = await pool.query<PendingPayment>(
+    `${PENDING_PAYMENT_COLUMNS}
+      AND p.reservation_expires_at <= clock_timestamp()
+      AND b.availability_slot_id = (
+        SELECT availability_slot_id FROM booking WHERE id = $1 AND student_id = $2
+      )`,
+    [bookingId, studentId],
+  );
+  return rows;
+}
+
+export function findPendingStripePayments(scope: PaymentScope) {
+  switch (scope.kind) {
+    case 'student':
+      return findPendingPaymentsForStudent(scope.studentId, scope.bookingId);
+    case 'checkout':
+      return findExpiredPaymentsForCheckoutSlot(scope.checkout);
+    case 'retry':
+      return findExpiredPaymentsForRetrySlot(scope.studentId, scope.bookingId);
+  }
 }
 
 export async function claimPaymentIntentCreation(paymentId: string, start: boolean) {
@@ -268,49 +285,68 @@ export async function attachPaymentIntent(paymentId: string, intentId: string) {
   return rows[0];
 }
 
-async function finishAttempt(
-  value: string,
+async function findAttemptByIntent(client: PoolClient, intentId: string) {
+  const {
+    rows: [payment],
+  } = await client.query<{ id: string; booking_id: string }>(
+    `SELECT p.id, p.booking_id FROM payment p JOIN booking b ON b.id = p.booking_id
+      WHERE p.status = 'pending' AND b.status = 'pending_payment'
+        AND p.stripe_payment_intent_id = $1
+      FOR UPDATE OF b, p`,
+    [intentId],
+  );
+  return payment;
+}
+
+async function findUnattachedExpiredAttempt(client: PoolClient, paymentId: string) {
+  const {
+    rows: [payment],
+  } = await client.query<{ id: string; booking_id: string }>(
+    `SELECT p.id, p.booking_id FROM payment p JOIN booking b ON b.id = p.booking_id
+      WHERE p.status = 'pending' AND b.status = 'pending_payment'
+        AND p.id = $1 AND p.stripe_payment_intent_id IS NULL AND p.stripe_creation_started_at IS NULL
+        AND p.reservation_expires_at <= clock_timestamp()
+      FOR UPDATE OF b, p`,
+    [paymentId],
+  );
+  return payment;
+}
+
+async function applyOutcome(
+  client: PoolClient,
+  attempt: { id: string; booking_id: string },
   outcome: Exclude<PaymentStatus, 'pending'>,
-  unattached = false,
 ) {
-  return withTransaction(async (client) => {
-    const {
-      rows: [payment],
-    } = await client.query<{ id: string; booking_id: string }>(
-      `SELECT p.id, p.booking_id FROM payment p JOIN booking b ON b.id = p.booking_id
-        WHERE p.status = 'pending' AND b.status = 'pending_payment' AND ${
-          unattached
-            ? `p.id = $1 AND p.stripe_payment_intent_id IS NULL AND p.stripe_creation_started_at IS NULL
-                 AND p.reservation_expires_at <= clock_timestamp()`
-            : 'p.stripe_payment_intent_id = $1'
-        }
-        FOR UPDATE OF b, p`,
-      [value],
-    );
-    if (!payment) return;
-    await client.query('UPDATE payment SET status = $2 WHERE id = $1', [payment.id, outcome]);
-    await client.query('UPDATE booking SET status = $2 WHERE id = $1', [
-      payment.booking_id,
-      outcome === 'succeeded' ? 'confirmed' : 'cancelled',
-    ]);
-    const studentId = await insertStudentPaymentNotification(client, payment.id, outcome);
-    const mentorId =
-      outcome === 'succeeded'
-        ? await insertBookingNotification(client, payment.booking_id)
-        : undefined;
-    return { studentId, mentorId };
-  });
+  await client.query('UPDATE payment SET status = $2 WHERE id = $1', [attempt.id, outcome]);
+  await client.query('UPDATE booking SET status = $2 WHERE id = $1', [
+    attempt.booking_id,
+    outcome === 'succeeded' ? 'confirmed' : 'cancelled',
+  ]);
+  const studentId = await insertStudentPaymentNotification(client, attempt.id, outcome);
+  const mentorId =
+    outcome === 'succeeded'
+      ? await insertBookingNotification(client, attempt.booking_id)
+      : undefined;
+  return { studentId, mentorId };
 }
 
 export function expireUnattachedPayment(paymentId: string) {
-  return finishAttempt(paymentId, 'expired', true);
+  return withTransaction(async (client) => {
+    const attempt = await findUnattachedExpiredAttempt(client, paymentId);
+    if (!attempt) return;
+    return applyOutcome(client, attempt, 'expired');
+  });
 }
 
 export function markStripePaymentResult(
   intentId: string,
   outcome: Exclude<PaymentStatus, 'pending'>,
 ) {
-  return finishAttempt(intentId, outcome);
+  return withTransaction(async (client) => {
+    const attempt = await findAttemptByIntent(client, intentId);
+    if (!attempt) return;
+    return applyOutcome(client, attempt, outcome);
+  });
 }
 
 export interface BookingRecord {

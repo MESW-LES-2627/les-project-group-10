@@ -117,7 +117,7 @@ export async function synchronizeStripePayments(scope: PaymentScope, start = fal
   );
   const failure = results.find((result) => result.status === 'rejected');
   if (failure?.status === 'rejected') {
-    if (scope.checkout || scope.bookingId) {
+    if (scope.kind === 'checkout' || (scope.kind === 'student' && scope.bookingId)) {
       if (failure.reason instanceof HttpError) throw failure.reason;
       throw verificationUnavailable();
     }
