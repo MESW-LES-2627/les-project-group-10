@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import { MentorSearchResultCard } from '@/components/mentors/MentorSearchResultCard';
 import type { Mentor } from '@/api/mentors';
 import { renderWithProviders } from '../support/render';
+import { fixtureQuote } from '../support/quote';
 
 function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
   return {
@@ -34,6 +35,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
         description: 'Practice',
         duration: '60 min',
         price: 30,
+        quote: fixtureQuote(3000),
         availability: [],
       },
       {
@@ -42,6 +44,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
         description: 'Feedback',
         duration: '30 min',
         price: 15,
+        quote: fixtureQuote(1500),
         availability: [],
       },
     ],
