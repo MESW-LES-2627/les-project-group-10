@@ -25,6 +25,7 @@ const future: MentorSession = {
   duration_minutes: 60,
   status: 'confirmed',
   payment_status: 'succeeded',
+  fee_cents: 150,
 };
 const cancelled: MentorSession = {
   ...future,
