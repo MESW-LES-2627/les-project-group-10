@@ -81,6 +81,23 @@ These checks existed before this issue and now read the ban table through `is_ba
   so it stays validly signed; the server-side check is what rejects an already open tab.
 - Banned mentors disappear from mentor search, their public profile and posts, and cannot be booked.
 
+### An open tab is sent to login
+
+A banned user's open tab is logged out on its next API request:
+
+1. `frontend/src/api/client.ts` (the only place that calls `fetch`) sees the error code `banned`
+   and reports a session end through `frontend/src/lib/sessionEvents.ts`. The code
+   `unauthenticated` (expired cookie, deleted account) is reported the same way, as `expired`.
+   Other errors, such as `not_an_admin` or `invalid_credentials`, are not. The calling page still
+   receives the `ApiError`.
+2. `AuthProvider` listens. If someone is logged in, it disconnects Pusher, records the reason and
+   sets the user to `null`. When nobody is logged in (for example a failed login), it does nothing.
+3. `RequireAuth` redirects to `/login?next=<page>&reason=banned` (or `reason=expired`).
+4. `LoginPage` shows "Your account has been banned, so you were signed out." or "Your session
+   ended. Please log in again." The reason is display text only. The next login clears it.
+
+A page that makes no request stays open until the user does something that calls the API.
+
 ## Page
 
 On `/dashboard/admin/users` each row has an **Action** column with **Ban** or **Unban**. A banned
@@ -102,9 +119,9 @@ outside the MVP.
 
 ## Code map
 
-| Part     | Files                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Database | `backend/db/migrations/018_ban.sql`, ban section of `backend/db/seed.sql` (Carlos Mendes)                                    |
-| Backend  | `backend/src/modules/admin/` (routes, queries, schemas), `backend/src/db/errors.ts`                                          |
-| Frontend | `frontend/src/api/admin.ts`, `frontend/src/components/admin/BanUserDialog.tsx`, `AdminUsersPage.tsx`                         |
-| Tests    | `backend/tests/admin/admin.ban.integration.test.ts`, `admin.schemas.test.ts`, `frontend/tests/admin/AdminUsersPage.test.tsx` |
+| Part     | Files                                                                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Database | `backend/db/migrations/018_ban.sql`, ban section of `backend/db/seed.sql` (Carlos Mendes)                                                                                                                          |
+| Backend  | `backend/src/modules/admin/` (routes, queries, schemas), `backend/src/db/errors.ts`                                                                                                                                |
+| Frontend | `frontend/src/api/admin.ts`, `frontend/src/components/admin/BanUserDialog.tsx`, `AdminUsersPage.tsx`, `frontend/src/lib/sessionEvents.ts`, `api/client.ts`, `AuthProvider.tsx`, `RequireAuth.tsx`, `LoginPage.tsx` |
+| Tests    | `backend/tests/admin/admin.ban.integration.test.ts`, `admin.schemas.test.ts`, `frontend/tests/admin/AdminUsersPage.test.tsx`, `frontend/tests/auth/sessionEnd.test.tsx`                                            |
