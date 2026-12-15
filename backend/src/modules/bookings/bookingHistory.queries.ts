@@ -30,6 +30,7 @@ interface PaymentAttempt {
 interface MentorSession extends BookingSnapshot {
   student_name: string;
   payment_status: PaymentStatus | null;
+  fee_cents: number | null;
 }
 
 interface JoiningDetails {
@@ -58,7 +59,7 @@ const BOOKING_SOURCE = `FROM booking b JOIN service s ON s.id = b.service_id
   JOIN "user" u ON u.id = s.mentor_id`;
 
 const MENTOR_SESSION_FIELDS = `${BOOKED_SESSION_FIELDS}, u.username AS student_name,
-  p.status AS payment_status`;
+  p.status AS payment_status, p.fee_cents`;
 const MENTOR_SESSION_SOURCE = `FROM booking b JOIN service s ON s.id = b.service_id
   JOIN "user" u ON u.id = b.student_id
   ${LATEST_PAYMENT_JOIN}`;

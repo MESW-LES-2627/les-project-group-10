@@ -15,7 +15,7 @@ CREATE TABLE platform_fee_setting (
 INSERT INTO platform_fee_setting (fee_basis_points) VALUES (500);
 
 -- Payments made before this change were all charged the flat EUR 1.50 fee.
-ALTER TABLE payment ADD COLUMN fee_cents INTEGER;
+ALTER TABLE payment ADD COLUMN fee_cents INTEGER DEFAULT 150;
 UPDATE payment SET fee_cents = 150;
 ALTER TABLE payment
   ALTER COLUMN fee_cents SET NOT NULL,

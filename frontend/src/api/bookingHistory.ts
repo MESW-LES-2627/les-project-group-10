@@ -46,6 +46,7 @@ export interface BookingHistoryDetails extends BookingHistorySummary {
 export interface MentorSession extends BookingSnapshot {
   student_name: string;
   payment_status: PaymentAttempt['status'] | null;
+  fee_cents: number | null;
 }
 
 export interface MentorSessionHistory {
