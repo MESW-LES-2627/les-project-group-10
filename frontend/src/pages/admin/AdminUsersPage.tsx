@@ -6,6 +6,8 @@ import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { getAdminMentors, getAdminStudents } from '@/api/admin';
 import type { AdminMentor, AdminStudent, AdminUserPage } from '@/api/admin';
 import { useAuth } from '@/auth/useAuth';
+import { BanUserDialog } from '@/components/admin/BanUserDialog';
+import type { BanAction } from '@/components/admin/BanUserDialog';
 
 const PAGE_SIZE = 20;
 
@@ -41,6 +43,9 @@ export default function AdminUsersPage() {
   const [data, setData] = useState<AdminUserPage<AdminUser> | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  // The ban or unban the admin is confirming, and the message shown after it succeeded.
+  const [pending, setPending] = useState<{ action: BanAction; user: AdminUser } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     // Non-admins are redirected below, so there is nothing to load.
@@ -60,7 +65,7 @@ export default function AdminUsersPage() {
     return () => {
       cancelled = true;
     };
-    // `reloads` only exists to run this effect again when the admin presses Retry.
+    // `reloads` only exists to run this effect again (Retry, or after a ban or unban).
   }, [isAdmin, tab, page, reloads]);
 
   if (!isAdmin) return <Navigate to="/dashboard" replace />;
@@ -86,6 +91,20 @@ export default function AdminUsersPage() {
 
   function retry() {
     startLoading();
+    setReloads((count) => count + 1);
+  }
+
+  function openBanDialog(action: BanAction, row: AdminUser) {
+    setNotice(null);
+    setPending({ action, user: row });
+  }
+
+  // The API confirmed the change: reload the page from the server (no optimistic update), and
+  // keep the current table on screen while it loads.
+  function banDone() {
+    if (!pending) return;
+    setNotice(`${pending.user.username} was ${pending.action === 'ban' ? 'banned' : 'unbanned'}.`);
+    setPending(null);
     setReloads((count) => count + 1);
   }
 
@@ -124,6 +143,15 @@ export default function AdminUsersPage() {
             </button>
           ))}
         </div>
+
+        {notice && (
+          <p
+            role="status"
+            className="rounded-2xl bg-primary-soft px-5 py-3 font-sans text-sm text-ink"
+          >
+            {notice}
+          </p>
+        )}
 
         <section
           id="users-panel"
@@ -172,8 +200,11 @@ export default function AdminUsersPage() {
                     <th scope="col" className="py-3 pr-4 font-medium">
                       Created
                     </th>
-                    <th scope="col" className="py-3 font-medium">
+                    <th scope="col" className="py-3 pr-4 font-medium">
                       {current.otherRole}
+                    </th>
+                    <th scope="col" className="py-3 font-medium">
+                      Action
                     </th>
                   </tr>
                 </thead>
@@ -188,11 +219,32 @@ export default function AdminUsersPage() {
                           label={row.isBanned ? 'Banned' : 'Active'}
                           tone={row.isBanned ? 'orange' : 'green'}
                         />
+                        {row.banReason && (
+                          <p
+                            className="mt-1 max-w-48 truncate text-xs text-ink-muted"
+                            title={row.banReason}
+                          >
+                            {row.banReason}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3 pr-4 whitespace-nowrap text-ink-soft">
                         {dateFormat.format(new Date(row.createdAt))}
                       </td>
-                      <td className="py-3 text-ink-soft">{hasOtherRole(row) ? 'Yes' : 'No'}</td>
+                      <td className="py-3 pr-4 text-ink-soft">
+                        {hasOtherRole(row) ? 'Yes' : 'No'}
+                      </td>
+                      <td className="py-3">
+                        <Button
+                          type="button"
+                          variant="outlined"
+                          size="md"
+                          aria-label={`${row.isBanned ? 'Unban' : 'Ban'} ${row.username}`}
+                          onClick={() => openBanDialog(row.isBanned ? 'unban' : 'ban', row)}
+                        >
+                          {row.isBanned ? 'Unban' : 'Ban'}
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -233,6 +285,15 @@ export default function AdminUsersPage() {
           )}
         </section>
       </div>
+
+      {pending && (
+        <BanUserDialog
+          action={pending.action}
+          user={pending.user}
+          onDone={banDone}
+          onCancel={() => setPending(null)}
+        />
+      )}
     </DashboardLayout>
   );
 }

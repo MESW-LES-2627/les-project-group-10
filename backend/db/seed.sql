@@ -39,22 +39,22 @@ ON CONFLICT DO NOTHING;
 -- Users (superclass)
 -- ---------------------------------------------------------------------------
 
-INSERT INTO "user" (id, username, email, password_hash, is_banned, is_deleted)
+INSERT INTO "user" (id, username, email, password_hash, is_deleted)
 SELECT v.id::uuid, v.username, v.email,
   'deadbeefcafe00001234567890abcdef:2140f29e95d89871ac1912a988ed24c88942096625b9f4241f3e8cd9c2f58497c9ce6fc31665b8371670535b5290ba6cdd57e56131c849bea42a2189b32f347d',
-  v.is_banned, v.is_deleted
+  v.is_deleted
 FROM (VALUES
-  ('10000000-0000-0000-0000-000000000001', 'Ana Silva',       'ana.silva@example.com',       false, false),
-  ('10000000-0000-0000-0000-000000000002', 'Rui Costa',       'rui.costa@example.com',       false, false),
-  ('10000000-0000-0000-0000-000000000003', 'Inês Marques',    'ines.marques@example.com',    false, false),
-  ('10000000-0000-0000-0000-000000000004', 'Diogo Ramos',     'diogo.ramos@example.com',     false, false),
-  ('10000000-0000-0000-0000-000000000005', 'Sofia Almeida',   'sofia.almeida@example.com',   false, false),
-  ('10000000-0000-0000-0000-000000000006', 'Miguel Pinto',    'miguel.pinto@example.com',    false, true),   -- soft-deleted mentor
-  ('10000000-0000-0000-0000-000000000007', 'Beatriz Santos',  'beatriz.santos@example.com',  false, false),
-  ('10000000-0000-0000-0000-000000000008', 'Tiago Ferreira',  'tiago.ferreira@example.com',  false, false),
-  ('10000000-0000-0000-0000-000000000009', 'Marta Oliveira',  'marta.oliveira@example.com',  false, false),
-  ('10000000-0000-0000-0000-000000000010', 'Carlos Mendes',   'carlos.mendes@example.com',   true,  false)   -- banned student
-) AS v(id, username, email, is_banned, is_deleted)
+  ('10000000-0000-0000-0000-000000000001', 'Ana Silva',       'ana.silva@example.com',       false),
+  ('10000000-0000-0000-0000-000000000002', 'Rui Costa',       'rui.costa@example.com',       false),
+  ('10000000-0000-0000-0000-000000000003', 'Inês Marques',    'ines.marques@example.com',    false),
+  ('10000000-0000-0000-0000-000000000004', 'Diogo Ramos',     'diogo.ramos@example.com',     false),
+  ('10000000-0000-0000-0000-000000000005', 'Sofia Almeida',   'sofia.almeida@example.com',   false),
+  ('10000000-0000-0000-0000-000000000006', 'Miguel Pinto',    'miguel.pinto@example.com',    true),   -- soft-deleted mentor
+  ('10000000-0000-0000-0000-000000000007', 'Beatriz Santos',  'beatriz.santos@example.com',  false),
+  ('10000000-0000-0000-0000-000000000008', 'Tiago Ferreira',  'tiago.ferreira@example.com',  false),
+  ('10000000-0000-0000-0000-000000000009', 'Marta Oliveira',  'marta.oliveira@example.com',  false),
+  ('10000000-0000-0000-0000-000000000010', 'Carlos Mendes',   'carlos.mendes@example.com',   false)   -- banned student (see Bans below)
+) AS v(id, username, email, is_deleted)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -277,6 +277,22 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO admin (user_id)
 VALUES ('10000000-0000-0000-0000-000000000011')
+ON CONFLICT DO NOTHING;
+
+-- ---------------------------------------------------------------------------
+-- Bans: Carlos Mendes (student) is banned by the seeded admin.
+-- A user is banned while a ban row has unbanned_at IS NULL (migration 018).
+-- ON CONFLICT DO NOTHING also covers the one-active-ban-per-user index: on a database where
+-- migration 018 already copied Carlos's old is_banned flag into a ban row, this insert is skipped.
+-- ---------------------------------------------------------------------------
+
+INSERT INTO ban (id, user_id, reason, banned_by)
+VALUES (
+  '70000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000010',
+  'Repeatedly missed paid sessions without notice',
+  '10000000-0000-0000-0000-000000000011'
+)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------

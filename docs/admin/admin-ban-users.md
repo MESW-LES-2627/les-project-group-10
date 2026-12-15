@@ -1,0 +1,110 @@
+# Banning and unbanning users
+
+Issue #37. An admin bans or unbans a student or a mentor from the admin Users page. A banned user
+cannot sign in, and a session that was open before the ban is rejected on its next request.
+
+## Data model
+
+Migration `backend/db/migrations/018_ban.sql` adds a `ban` table and removes the old
+`"user".is_banned` column, so the ban table is the only source of truth.
+
+| Column        | Meaning                                                                  |
+| ------------- | ------------------------------------------------------------------------ |
+| `id`          | UUID primary key                                                         |
+| `user_id`     | The banned user (`REFERENCES "user" (id) ON DELETE CASCADE`)             |
+| `reason`      | Why the user was banned, 1 to 500 characters after trimming              |
+| `banned_by`   | The admin who banned (`NULL` for bans that existed before migration 018) |
+| `banned_at`   | When the ban started                                                     |
+| `unbanned_at` | When the ban was lifted, `NULL` while it is active                       |
+
+- **A user is banned while they have a ban row with `unbanned_at IS NULL`.**
+- Unbanning sets `unbanned_at`. The row is kept, so past bans and their reasons stay as history.
+- The partial unique index `ban_one_active_per_user` allows at most one active ban per user. If two
+  admins ban the same user at the same moment, one gets `409 already_banned`.
+- The migration copies every user who had `is_banned = true` into a ban row with the reason
+  "Banned before ban reasons were recorded".
+
+### `is_banned` is a function, not a column
+
+The migration creates `is_banned(u "user") RETURNS boolean`. PostgreSQL lets a function whose
+only argument is a table row be called like a column ("functional notation"): `u.is_banned` means
+`is_banned(u)`. That is why the existing queries (mentor search and profile, posts, booking
+creation, the seed) still filter with `NOT u.is_banned` without changes.
+
+The table name or alias must be written. `SELECT is_banned FROM "user"` fails, while
+`SELECT "user".is_banned FROM "user"` and `SELECT u.is_banned FROM "user" u` work. `INSERT INTO
+"user" (..., is_banned)` no longer works: insert a `ban` row instead.
+
+## API
+
+Both routes are under the admin router, which already requires a signed-in, non-banned admin
+(`requireAuth` + `requireAdmin`).
+
+### `POST /api/admin/users/:id/ban`
+
+Body: `{ "reason": "Abusive messages" }`. The reason is trimmed and must be 1 to 500 characters.
+
+`201` response:
+
+```json
+{
+  "ban": {
+    "userId": "uuid",
+    "reason": "Abusive messages",
+    "bannedAt": "2026-12-15T10:00:00.000Z"
+  }
+}
+```
+
+### `DELETE /api/admin/users/:id/ban`
+
+Lifts the active ban. `204` with no body.
+
+### Errors
+
+| Case                                    | Response                                    |
+| --------------------------------------- | ------------------------------------------- |
+| Not logged in                           | `401 unauthenticated`                       |
+| Logged in, not an admin                 | `403 not_an_admin` (nothing changes)        |
+| Unknown, malformed or soft-deleted id   | `404 user_not_found`                        |
+| Target is an admin (including yourself) | `400 cannot_ban_admin`                      |
+| Missing, empty or too long reason       | `400 validation_error` with `fields.reason` |
+| Ban a user who is already banned        | `409 already_banned`                        |
+| Unban a user who is not banned          | `409 not_banned`                            |
+
+### What a ban blocks
+
+These checks existed before this issue and now read the ban table through `is_banned`:
+
+- `POST /api/auth/login` answers `403 banned` ("This account has been banned") and sets no cookie.
+- `requireAuth` answers `403 banned` on every protected request. The session cookie is stateless,
+  so it stays validly signed; the server-side check is what rejects an already open tab.
+- Banned mentors disappear from mentor search, their public profile and posts, and cannot be booked.
+
+## Page
+
+On `/dashboard/admin/users` each row has an **Action** column with **Ban** or **Unban**. A banned
+row shows the ban reason under the Banned status.
+
+- **Ban** opens a dialog with a required reason (with a character counter). **Unban** opens a
+  confirmation dialog.
+- The list changes only after the API succeeds: the dialog closes, a message says "X was banned" (or
+  unbanned), and the current page is reloaded from the server. There is no optimistic update.
+- On failure the dialog stays open and shows the API message (or a connection message), and the row
+  keeps its old status.
+- Escape or Cancel closes the dialog without calling the API.
+
+## Not in this issue
+
+What happens to the bookings of a banned user (cancelling them and notifying the other party) is a
+separate sub-issue of #37. Until then a ban does not touch bookings, payments or chats. Refunds are
+outside the MVP.
+
+## Code map
+
+| Part     | Files                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Database | `backend/db/migrations/018_ban.sql`, ban section of `backend/db/seed.sql` (Carlos Mendes)                                    |
+| Backend  | `backend/src/modules/admin/` (routes, queries, schemas), `backend/src/db/errors.ts`                                          |
+| Frontend | `frontend/src/api/admin.ts`, `frontend/src/components/admin/BanUserDialog.tsx`, `AdminUsersPage.tsx`                         |
+| Tests    | `backend/tests/admin/admin.ban.integration.test.ts`, `admin.schemas.test.ts`, `frontend/tests/admin/AdminUsersPage.test.tsx` |
