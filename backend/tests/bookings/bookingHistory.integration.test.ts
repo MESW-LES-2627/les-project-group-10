@@ -296,6 +296,7 @@ describe('mentor session history', () => {
         scheduled_at: scheduled_at.toISOString(),
         status: 'pending_payment',
         payment_status: 'pending',
+        fee_cents: 150,
         joining_details: null,
       },
     });
