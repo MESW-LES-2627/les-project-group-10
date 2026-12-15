@@ -48,6 +48,7 @@ const mentor: Awaited<ReturnType<typeof getMentorSession>>['session'] = {
   duration_minutes: 60,
   student_name: 'Mariana Costa',
   payment_status: 'succeeded',
+  fee_cents: 150,
   joining_details: student.joining_details,
 };
 
