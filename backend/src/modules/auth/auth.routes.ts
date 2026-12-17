@@ -13,16 +13,13 @@ import {
 import { loginSchema, registerMentorSchema, registerSchema } from './auth.schemas.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { clearSessionCookie, setSessionCookie } from './session.js';
+import { isUniqueViolation } from '../../db/errors.js';
 
 export const authRouter = Router();
 
 // never send password_hash (or flags) back to the client
 function publicUser(user: UserRow) {
   return { id: user.id, username: user.username, email: user.email };
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && 'code' in err && err.code === '23505';
 }
 
 type RegisterInput = { username: string; email: string; password: string };

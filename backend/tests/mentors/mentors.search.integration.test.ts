@@ -149,16 +149,13 @@ beforeAll(async () => {
   for (const fixture of fixtures) {
     const userId = id(fixture.key);
     await pool.query(
-      `INSERT INTO "user" (id, username, email, password_hash, is_banned, is_deleted)
-       VALUES ($1, $2, $3, 'x', $4, $5)`,
-      [
-        userId,
-        fixture.name,
-        `${userId}@example.com`,
-        fixture.hidden === 'banned',
-        fixture.hidden === 'deleted',
-      ],
+      `INSERT INTO "user" (id, username, email, password_hash, is_deleted)
+       VALUES ($1, $2, $3, 'x', $4)`,
+      [userId, fixture.name, `${userId}@example.com`, fixture.hidden === 'deleted'],
     );
+    // A ban row sets "user".is_banned through the trigger from migration 018.
+    if (fixture.hidden === 'banned')
+      await pool.query("INSERT INTO ban (user_id, reason) VALUES ($1, 'Test ban')", [userId]);
     await pool.query(
       `INSERT INTO mentor (user_id, headline, bio, skills, languages, onboarding_finished)
        VALUES ($1, $2, 'Bio', $3::text[], $4::text[], $5)`,

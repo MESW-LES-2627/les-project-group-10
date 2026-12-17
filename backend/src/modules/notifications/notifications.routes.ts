@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { HttpError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
-import { findRoles } from '../auth/auth.queries.js';
+import { requireRole } from '../../middleware/requireRole.js';
 import { bookingIdSchema } from '../bookings/bookings.schemas.js';
 import {
   listBookingNotifications,
@@ -12,20 +12,19 @@ import {
 
 export const notificationsRouter = Router();
 
-notificationsRouter.use(requireAuth, async (_req, res, next) => {
+notificationsRouter.use(requireAuth, (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
 
-notificationsRouter.get('/student', async (_req, res) => {
-  if (!(await findRoles(res.locals.user.id)).isStudent)
-    throw new HttpError(403, 'not_a_student', 'Only students have payment notifications');
+const requireStudent = requireRole('student');
+const requireMentor = requireRole('mentor');
+
+notificationsRouter.get('/student', requireStudent, async (_req, res) => {
   res.json({ notifications: await listStudentPaymentNotifications(res.locals.user.id) });
 });
 
-notificationsRouter.patch('/student/:paymentId/read', async (req, res) => {
-  if (!(await findRoles(res.locals.user.id)).isStudent)
-    throw new HttpError(403, 'not_a_student', 'Only students have payment notifications');
+notificationsRouter.patch('/student/:paymentId/read', requireStudent, async (req, res) => {
   const paymentId = bookingIdSchema.safeParse(req.params.paymentId);
   if (
     !paymentId.success ||
@@ -35,15 +34,11 @@ notificationsRouter.patch('/student/:paymentId/read', async (req, res) => {
   res.sendStatus(204);
 });
 
-notificationsRouter.get('/', async (_req, res) => {
-  if (!(await findRoles(res.locals.user.id)).isMentor)
-    throw new HttpError(403, 'not_a_mentor', 'Only mentors have booking notifications');
+notificationsRouter.get('/', requireMentor, async (_req, res) => {
   res.json({ notifications: await listBookingNotifications(res.locals.user.id) });
 });
 
-notificationsRouter.patch('/:bookingId/read', async (req, res) => {
-  if (!(await findRoles(res.locals.user.id)).isMentor)
-    throw new HttpError(403, 'not_a_mentor', 'Only mentors have booking notifications');
+notificationsRouter.patch('/:bookingId/read', requireMentor, async (req, res) => {
   const bookingId = bookingIdSchema.safeParse(req.params.bookingId);
   if (
     !bookingId.success ||

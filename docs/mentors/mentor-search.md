@@ -59,7 +59,7 @@ profile.
 - **Text.** Every word in `q` must appear in the mentor's name, in a skill, in a subject, or in the
   title or description of an **active** service. Different words may match different fields. A word
   matches part of a field (`diferen` finds `Cálculo diferencial`). Accents and letter case are
-  ignored on both sides, using the PostgreSQL `unaccent` extension (migration `016_mentor_search.sql`):
+  ignored on both sides, using the PostgreSQL `unaccent` extension (migration `019_mentor_search.sql`):
   `calculo` finds `Cálculo`. The headline and bio are not searched. `%` and `_` in the text are
   ordinary characters.
 - **Subjects and languages.** A mentor matches if they have **any** of the chosen values. Different

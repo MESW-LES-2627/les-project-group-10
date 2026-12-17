@@ -64,6 +64,7 @@ Response of `GET /api/admin/students?page=1&pageSize=20`:
       "username": "Ana Silva",
       "email": "ana.silva@example.com",
       "isBanned": false,
+      "banReason": null,
       "createdAt": "2026-11-19T10:00:00.000Z",
       "alsoMentor": true
     }
@@ -74,7 +75,9 @@ Response of `GET /api/admin/students?page=1&pageSize=20`:
 }
 ```
 
-The mentors response has the same shape, with `alsoStudent` instead of `alsoMentor`.
+The mentors response has the same shape, with `alsoStudent` instead of `alsoMentor`. `banReason` is
+the reason of the active ban, or `null` when the user is not banned (see
+[Banning and unbanning users](admin-ban-users.md)).
 
 | Case                        | Response                                    |
 | --------------------------- | ------------------------------------------- |
@@ -98,7 +101,9 @@ Behavior:
 ## Page
 
 `/dashboard/admin/users` (behind sign-in) has two tabs, **Students** and **Mentors**. Each is a
-table with Name, Email, ID, Status (Active or Banned), Created and the other role (Yes or No).
+table with Name, Email, ID, Status (Active or Banned, with the ban reason under it), Created, the
+other role (Yes or No) and an Action button (Ban or Unban, see
+[Banning and unbanning users](admin-ban-users.md)).
 Previous and Next buttons move through the pages, with a "Page X of Y" label. Changing tab goes back
 to page 1. The page shows a loading message, an empty state, and an error state with a Retry button.
 
@@ -121,5 +126,5 @@ answers `403` to non-admins whatever the page does.
 
 ## Not in this iteration
 
-Banning and unbanning, listing admin-only accounts, search and filters, and creating admins from the
+Listing admin-only accounts, search and filters, and creating admins from the
 application.
