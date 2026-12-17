@@ -3,6 +3,7 @@
 ## Features
 
 - [Admin user list](admin/admin-user-list.md)
+- [Banning and unbanning users](admin/admin-ban-users.md)
 - [Stripe payments](payments/stripe.md)
 - [Platform fee](pricing/platform-fee.md)
 - [Student booking and payment history](payments/student-booking-history.md)

@@ -54,9 +54,11 @@ beforeAll(async () => {
   const password = await hashPassword('PostsTest123!');
   for (const [role, id] of Object.entries(ids)) {
     await pool.query(
-      'INSERT INTO "user" (id, username, email, password_hash, is_banned, is_deleted) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id, role, `${id}@example.com`, password, role === 'banned', role === 'deleted'],
+      'INSERT INTO "user" (id, username, email, password_hash, is_deleted) VALUES ($1,$2,$3,$4,$5)',
+      [id, role, `${id}@example.com`, password, role === 'deleted'],
     );
+    if (role === 'banned')
+      await pool.query("INSERT INTO ban (user_id, reason) VALUES ($1, 'Test ban')", [id]);
     if (role !== 'student' && role !== 'admin') {
       await pool.query(
         'INSERT INTO mentor (user_id, headline, bio, onboarding_finished) VALUES ($1,$2,$3,$4)',

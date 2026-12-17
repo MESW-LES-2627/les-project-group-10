@@ -1,3 +1,5 @@
+import { reportSessionEnded, sessionEndReasonFor } from '@/lib/sessionEvents';
+
 /**
  * Thrown when a request completes but the response isn't ok, so callers
  * can distinguish a network failure (fetch itself throws) from an API
@@ -43,12 +45,17 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
   if (!response.ok) {
     const data: ErrorBody = await response.json().catch(() => ({}));
-    throw new ApiError(
+    const error = new ApiError(
       response.status,
       data.error?.message ?? `${method} ${url} failed with ${response.status}`,
       data.error?.code,
       data.error?.fields,
     );
+    // A banned account or an invalid session ends the session for the whole app (AuthProvider
+    // listens and logs out). The caller still gets the error, as before.
+    const ended = sessionEndReasonFor(error.code);
+    if (ended) reportSessionEnded(ended);
+    throw error;
   }
 
   if (response.status === 204) return undefined as T;
