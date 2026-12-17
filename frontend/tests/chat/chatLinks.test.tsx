@@ -33,6 +33,7 @@ const student: BookingHistoryDetails = {
       id: 'p1',
       status: 'succeeded',
       amount_cents: 3150,
+      fee_cents: 150,
       currency: 'eur',
       created_at: '2030-06-30T10:00:00Z',
     },
@@ -47,6 +48,7 @@ const mentor: Awaited<ReturnType<typeof getMentorSession>>['session'] = {
   duration_minutes: 60,
   student_name: 'Mariana Costa',
   payment_status: 'succeeded',
+  fee_cents: 150,
   joining_details: student.joining_details,
 };
 

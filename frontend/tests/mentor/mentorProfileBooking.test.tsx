@@ -8,6 +8,7 @@ import type { Mentor } from '@/api/mentors';
 import { useAuth } from '@/auth/useAuth';
 import type { AuthContextValue } from '@/auth/authContext';
 import { router } from '@/routes/router';
+import { fixtureQuote } from '../support/quote';
 
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: async () => null }));
 vi.mock('@/auth/useAuth', () => ({ useAuth: vi.fn() }));
@@ -47,6 +48,7 @@ const mentor: Mentor = {
       description: 'Queries',
       duration: '60 min',
       price: 20,
+      quote: fixtureQuote(2000),
       availability: [{ date: DAY, times: ['09:00'] }],
     },
     {
@@ -55,6 +57,7 @@ const mentor: Mentor = {
       description: 'Limits',
       duration: '60 min',
       price: 25,
+      quote: fixtureQuote(2500),
       availability: [{ date: DAY, times: ['11:00'] }],
     },
   ],

@@ -109,6 +109,12 @@ function SessionDetails({ bookingId }: { bookingId: string }) {
             <dt>Payment status</dt>
             <dd>{formatSessionPaymentStatus(session.payment_status)}</dd>
           </div>
+          {session.fee_cents != null && (
+            <div>
+              <dt>Platform fee</dt>
+              <dd>€{(session.fee_cents / 100).toFixed(2)}</dd>
+            </div>
+          )}
         </dl>
         {canOpenChat && (
           <Link

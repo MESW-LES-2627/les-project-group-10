@@ -37,6 +37,7 @@ const expired: PaymentAttempt = {
   id: 'expired-id',
   status: 'expired',
   amount_cents: 3150,
+  fee_cents: 150,
   currency: 'eur',
   created_at: '2026-07-01T13:50:00Z',
 };
@@ -154,6 +155,26 @@ describe('student booking history', () => {
     expect(screen.queryByText('Expired')).not.toBeInTheDocument();
   });
 
+  it('shows the fee each payment was charged, not the current rate', async () => {
+    vi.mocked(getBookingHistoryDetails).mockResolvedValue({
+      booking: {
+        ...futureBooking,
+        status: 'confirmed',
+        payments: [
+          { ...expired, id: 'new', status: 'succeeded', amount_cents: 3360, fee_cents: 360 },
+          { ...expired, id: 'old', status: 'failed', amount_cents: 3150, fee_cents: 150 },
+        ],
+        joining_details: null,
+        review: null,
+        can_review: false,
+      },
+    });
+    open('/dashboard/bookings/future-id');
+
+    expect(await screen.findByText('Includes platform fee EUR 3.60')).toBeInTheDocument();
+    expect(screen.getByText('Includes platform fee EUR 1.50')).toBeInTheDocument();
+  });
+
   it('shows no booking details when the requested booking belongs to another student', async () => {
     vi.mocked(getBookingHistoryDetails).mockRejectedValue(new ApiError(404, 'Booking not found'));
     open('/dashboard/bookings/private-id');
@@ -204,6 +225,7 @@ it('opens the paid booking and its joining details from an upcoming session', as
         ...booking,
         payment_status: 'succeeded',
         amount_cents: 3150,
+        fee_cents: 150,
         service_id: 'service-id',
         mentor_id: 'mentor-id',
         mentor_headline: 'Database tutor',
