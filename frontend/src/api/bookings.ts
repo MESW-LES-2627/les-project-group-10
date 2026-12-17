@@ -1,10 +1,11 @@
+import type { BookingStatus, PaymentStatus } from '@/lib/bookingStatus';
 import { apiGet, apiPost } from './client';
 
 export interface BookingRecord {
   id: string;
-  status: 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
+  status: BookingStatus;
   scheduled_at: string;
-  payment_status: 'pending' | 'succeeded' | 'failed' | 'expired';
+  payment_status: PaymentStatus;
   amount_cents: number;
   /** The platform fee charged with this booking's payment; amount_cents already includes it. */
   fee_cents: number;
