@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import { getMentorById, getMentorProfileEditor, saveMentorProfile } from '@/api/mentors';
 import { validateMentorProfile } from '@/lib/mentorProfileEdit';
-import { matchesMentorSearch } from '@/lib/mentorSearch';
 
 const profile = {
   headline: 'Engineer',
@@ -72,7 +71,6 @@ describe('profile editor API', () => {
     const legacy = await getMentorById('mentor');
     expect(legacy?.bio).toBe('Bio');
     expect(legacy?.about).toBe('Bio');
-    expect(matchesMentorSearch(legacy!, 'algebra mathematics')).toBe(true);
   });
 });
 

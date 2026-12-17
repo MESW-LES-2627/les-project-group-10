@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { holdsSlotSql } from '../bookings/lifecycle.js';
 import { quoteMany } from '../pricing/pricing.queries.js';
 import { findMentorReviews } from '../reviews/reviews.queries.js';
 import type { MentorOnboardingInput, MentorProfileInput } from './mentors.schemas.js';
@@ -132,13 +133,7 @@ export async function findPublicMentor(id: string) {
             JOIN service s ON s.id = b.service_id
            WHERE s.mentor_id = slot.mentor_id
              AND b.scheduled_at = slot.starts_at
-             AND b.status <> 'cancelled'
-             AND NOT (
-               b.status = 'pending_payment' AND EXISTS (
-                 SELECT 1 FROM payment p WHERE p.booking_id = b.id
-                   AND p.status = 'pending' AND p.reservation_expires_at <= now()
-               )
-             )
+             AND ${holdsSlotSql('b')}
         )
       ORDER BY slot.starts_at`,
     [id],
@@ -195,18 +190,6 @@ export async function findPublicMentor(id: string) {
     reviewCount,
     reviews,
   };
-}
-
-export async function findPublicMentors() {
-  const { rows } = await pool.query<{ id: string }>(
-    `SELECT m.user_id AS id
-       FROM mentor m
-       JOIN "user" u ON u.id = m.user_id
-      WHERE m.onboarding_finished AND NOT u.is_banned AND NOT u.is_deleted
-      ORDER BY u.username`,
-  );
-  const mentors = await Promise.all(rows.map(({ id }) => findPublicMentor(id)));
-  return mentors.filter((mentor) => mentor !== undefined);
 }
 
 async function findEditableProfile(client: PoolClient, userId: string) {

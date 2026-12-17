@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { hasRole } from '../../middleware/requireRole.js';
 import type { MentorServiceInput } from './mentors.services.schemas.js';
 
 type Queryable = Pool | PoolClient;
@@ -11,8 +12,8 @@ const SERVICE_SELECT_SQL = `
     FROM service`;
 
 async function assertMentor(db: Queryable, userId: string): Promise<void> {
-  const { rowCount } = await db.query('SELECT 1 FROM mentor WHERE user_id = $1', [userId]);
-  if (!rowCount) throw new HttpError(403, 'not_a_mentor', 'Only mentors can manage services');
+  if (!(await hasRole(userId, 'mentor', db)))
+    throw new HttpError(403, 'not_a_mentor', 'Only mentors can manage services');
 }
 
 // Locks the service row so a concurrent update/deactivation serializes with this one, and

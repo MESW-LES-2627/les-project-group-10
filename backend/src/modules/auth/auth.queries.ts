@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
+import { hasRole } from '../../middleware/requireRole.js';
 
 export type UserRow = {
   id: string;
@@ -10,7 +11,10 @@ export type UserRow = {
   is_deleted: boolean;
 };
 
-const COLUMNS = 'id, username, email, password_hash, is_banned, is_deleted';
+// is_banned is a copy of "has an active ban row", kept in sync by a trigger (migration 018).
+// It is written "user".is_banned because a later migration replaces the column with a function
+// is_banned("user"), and a function is only found through the table name (functional notation).
+const COLUMNS = 'id, username, email, password_hash, "user".is_banned AS is_banned, is_deleted';
 
 export async function insertUser(
   client: PoolClient,
@@ -36,24 +40,26 @@ export async function insertMentor(client: PoolClient, userId: string): Promise<
 
 // a user's roles are whichever role rows exist
 export async function findRoles(userId: string) {
-  const student = await pool.query('SELECT 1 FROM student WHERE user_id = $1', [userId]);
-  const mentor = await pool.query<{ onboarding_finished: boolean }>(
-    'SELECT onboarding_finished FROM mentor WHERE user_id = $1',
-    [userId],
-  );
+  const [isStudent, isMentor, isAdmin] = await Promise.all([
+    hasRole(userId, 'student'),
+    hasRole(userId, 'mentor'),
+    hasRole(userId, 'admin'),
+  ]);
+  const mentor = isMentor
+    ? await pool.query<{ onboarding_finished: boolean }>(
+        'SELECT onboarding_finished FROM mentor WHERE user_id = $1',
+        [userId],
+      )
+    : undefined;
   return {
-    isStudent: student.rows.length > 0,
-    isMentor: mentor.rows.length > 0,
-    isAdmin: await isAdmin(userId),
-    onboardingFinished: mentor.rows[0]?.onboarding_finished ?? false,
+    isStudent,
+    isMentor,
+    isAdmin,
+    onboardingFinished: mentor?.rows[0]?.onboarding_finished ?? false,
   };
 }
 
-// an admin is a user with a row in the admin table
-export async function isAdmin(userId: string): Promise<boolean> {
-  const { rows } = await pool.query('SELECT 1 FROM admin WHERE user_id = $1', [userId]);
-  return rows.length > 0;
-}
+export { hasRole } from '../../middleware/requireRole.js';
 
 export async function findUserByEmail(email: string): Promise<UserRow | undefined> {
   const { rows } = await pool.query<UserRow>(`SELECT ${COLUMNS} FROM "user" WHERE email = $1`, [
