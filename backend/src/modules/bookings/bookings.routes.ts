@@ -10,6 +10,7 @@ import {
   retryBooking,
 } from './bookings.queries.js';
 import { bookingIdSchema, retryCheckoutSchema, stripeCheckoutSchema } from './bookings.schemas.js';
+import { canRetry } from './lifecycle.js';
 import { synchronizeStripePayments } from './payments.js';
 
 export const bookingsRouter = Router();
@@ -78,11 +79,8 @@ bookingsRouter.post('/checkout/:bookingId/retry', requireAuth, async (req, res) 
   const studentId = res.locals.user.id;
   const { attemptId } = parseBody(retryCheckoutSchema, req.body);
   const current = await requireBooking(bookingId, studentId);
-  if (
-    current.attempt_id === attemptId &&
-    current.status === 'cancelled' &&
-    (current.payment_status === 'failed' || current.payment_status === 'expired')
-  ) {
+  const latestPayment = { id: current.attempt_id, status: current.payment_status };
+  if (canRetry(current, latestPayment, attemptId)) {
     await synchronizeStripePayments({ kind: 'retry', studentId, bookingId });
     await withTransaction((client) => retryBooking(client, bookingId, studentId, attemptId));
   }

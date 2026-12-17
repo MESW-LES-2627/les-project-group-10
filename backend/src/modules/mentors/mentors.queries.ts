@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { holdsSlotSql } from '../bookings/lifecycle.js';
 import { quoteMany } from '../pricing/pricing.queries.js';
 import { findMentorReviews } from '../reviews/reviews.queries.js';
 import type { MentorOnboardingInput, MentorProfileInput } from './mentors.schemas.js';
@@ -132,13 +133,7 @@ export async function findPublicMentor(id: string) {
             JOIN service s ON s.id = b.service_id
            WHERE s.mentor_id = slot.mentor_id
              AND b.scheduled_at = slot.starts_at
-             AND b.status <> 'cancelled'
-             AND NOT (
-               b.status = 'pending_payment' AND EXISTS (
-                 SELECT 1 FROM payment p WHERE p.booking_id = b.id
-                   AND p.status = 'pending' AND p.reservation_expires_at <= now()
-               )
-             )
+             AND ${holdsSlotSql('b')}
         )
       ORDER BY slot.starts_at`,
     [id],

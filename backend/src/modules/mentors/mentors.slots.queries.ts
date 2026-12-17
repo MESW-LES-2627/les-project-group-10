@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
 import { hasRole } from '../../middleware/requireRole.js';
+import { holdsSlotSql } from '../bookings/lifecycle.js';
 import type { MentorSlotInput } from './mentors.slots.schemas.js';
 
 type Queryable = Pool | PoolClient;
@@ -13,7 +14,7 @@ const SLOT_SELECT_SQL = `
          to_char(slot.ends_at AT TIME ZONE 'Europe/Lisbon', 'HH24:MI') AS "endTime",
          EXISTS (
            SELECT 1 FROM booking b
-            WHERE b.availability_slot_id = slot.id AND b.status <> 'cancelled'
+            WHERE b.availability_slot_id = slot.id AND ${holdsSlotSql('b')}
          ) AS booked
     FROM mentor_availability_slot slot
     JOIN service s ON s.id = slot.service_id`;
@@ -32,7 +33,7 @@ async function assertMentor(db: Queryable, userId: string): Promise<void> {
 
 async function assertNotBooked(client: PoolClient, slotId: string): Promise<void> {
   const { rowCount } = await client.query(
-    `SELECT 1 FROM booking WHERE availability_slot_id = $1 AND status <> 'cancelled'`,
+    `SELECT 1 FROM booking b WHERE b.availability_slot_id = $1 AND ${holdsSlotSql('b')}`,
     [slotId],
   );
   if (rowCount) {
