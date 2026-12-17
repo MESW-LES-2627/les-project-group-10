@@ -39,7 +39,10 @@ export default function AdminPayoutsPage() {
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const load = useCallback(async () => {
-    setData(await apiGet<Data>('/api/admin/payouts'));
+    const result = await apiGet<Data>('/api/admin/payouts');
+    setData(result);
+    const pendingIds = new Set(result.pending.map((session) => session.bookingId));
+    setSelected((previous) => previous.filter((id) => pendingIds.has(id)));
   }, []);
   useEffect(() => {
     if (!user?.isAdmin) return;
