@@ -6,6 +6,7 @@ import {
 } from '../notifications/notifications.queries.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { hasRole } from '../../middleware/requireRole.js';
 import { quote } from '../pricing/pricing.queries.js';
 import type { StripeCheckoutInput } from './bookings.schemas.js';
 import {
@@ -87,7 +88,7 @@ async function lockIdempotencyKey(client: PoolClient, idempotencyKey: string) {
 
 // A repeated request with the same key returns the booking it already created. The same key
 // with different input is rejected.
-async function findReplayedBooking(
+export async function findReplayedBooking(
   client: PoolClient,
   userId: string,
   input: StripeCheckoutInput,
@@ -120,8 +121,7 @@ async function findReplayedBooking(
 }
 
 async function requireStudent(client: PoolClient, userId: string) {
-  const student = await client.query('SELECT 1 FROM student WHERE user_id = $1', [userId]);
-  if (!student.rowCount)
+  if (!(await hasRole(userId, 'student', client)))
     throw new HttpError(403, 'not_a_student', 'Only student accounts can book a session');
 }
 

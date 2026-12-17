@@ -95,6 +95,26 @@ afterAll(async () => {
   await pool.end();
 });
 
+describe('role guards', () => {
+  it('returns 403 not_a_student when a non-student hits /api/bookings/history', async () => {
+    const mentor = await newUser('Role-guard mentor', 'mentor');
+    const res = await request(mentor);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: { code: 'not_a_student', message: expect.any(String) },
+    });
+  });
+
+  it('returns 403 not_a_mentor when a non-mentor hits /api/bookings/mentor-sessions', async () => {
+    const student = await newUser('Role-guard student', 'student');
+    const res = await mentorRequest(student);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: { code: 'not_a_mentor', message: expect.any(String) },
+    });
+  });
+});
+
 describe('student booking history', () => {
   it('lists past bookings by session date and groups payments by booking, including future slots', async () => {
     const owner = await newUser('Student', 'student');

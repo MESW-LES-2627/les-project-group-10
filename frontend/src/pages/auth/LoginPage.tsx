@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { Button, Checkbox, Input } from '@/components/ui';
+import { ArrowRight, Eye, EyeOff, Info, Lock, Mail } from 'lucide-react';
+import { Button, Checkbox, InfoNote, Input } from '@/components/ui';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/useAuth';
 import { safeNext } from '@/lib/auth';
 import { pathAfterLogin } from '@/lib/authRedirect';
+
+// Shown when RequireAuth sent the user here because the server ended their session.
+const SESSION_END_NOTES: Record<string, string> = {
+  banned: 'Your account has been banned, so you were signed out.',
+  expired: 'Your session ended. Please log in again.',
+};
 
 /**
  * `/login` screen: email/password form inside the shared AuthLayout.
@@ -24,6 +30,7 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // wrong credentials, banned account or server problems belong to the whole form
   const [formError, setFormError] = useState('');
+  const sessionEndNote = SESSION_END_NOTES[searchParams.get('reason') ?? ''];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,6 +68,12 @@ export default function LoginPage() {
             Students and mentors use the same login. We&rsquo;ll take you to the right place.
           </p>
         </div>
+
+        {sessionEndNote && (
+          <InfoNote icon={<Info className="size-5" />} tone="accent">
+            <span role="status">{sessionEndNote}</span>
+          </InfoNote>
+        )}
 
         <div className="flex flex-col gap-4">
           <Input
