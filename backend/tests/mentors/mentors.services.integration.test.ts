@@ -89,7 +89,7 @@ beforeAll(async () => {
   );
   bookingId = booking.rows[0].id;
   await pool.query(
-    "INSERT INTO payment (booking_id, amount_cents, status) VALUES ($1,3150,'succeeded')",
+    "INSERT INTO payment (booking_id, amount_cents, fee_cents, status) VALUES ($1,3150,150,'succeeded')",
     [bookingId],
   );
 
@@ -111,6 +111,11 @@ afterAll(async () => {
   await pool.end();
 });
 
+// The fee depends on the stored rate, so only the parts that do not are compared exactly.
+function quoteFor(servicePriceCents: number) {
+  return { servicePriceCents, feeCents: expect.any(Number), totalCents: expect.any(Number) };
+}
+
 describe('mentor service management', () => {
   it('adds a service that becomes available for new bookings', async () => {
     const response = await request('/mentors/me/services', ids.owner, valid);
@@ -124,6 +129,7 @@ describe('mentor service management', () => {
       description: valid.description,
       priceCents: valid.priceCents,
       durationMinutes: valid.durationMinutes,
+      quote: quoteFor(valid.priceCents),
       availability: [],
     });
   });
@@ -145,6 +151,7 @@ describe('mentor service management', () => {
     expect(await publicServices()).toContainEqual({
       id: created.id,
       ...update,
+      quote: quoteFor(update.priceCents),
       availability: [],
     });
   });

@@ -19,7 +19,7 @@ Each row displays:
 - **Payout status** (`Pending` or `Paid`)
 - When **Paid**: the recorded payout date (`payment.paid_out_at`) and reference (`payment.payout_reference`).
 
-`booking.service_price_cents` stores the service fee agreed at booking time, excluding the €1.50 platform fee (`payment.amount_cents`), so later price edits on the mentor's service do not alter completed session payouts. Only sessions with `payout_status = 'pending'` contribute to the mentor's **Pending total**.
+`booking.service_price_cents` stores the service fee agreed at booking time, excluding the platform fee (`payment.fee_cents`), so later price edits on the mentor's service do not alter completed session payouts. Only sessions with `payout_status = 'pending'` contribute to the mentor's **Pending total**.
 
 When a mentor has no eligible completed sessions, the page displays an empty state and a `EUR 0.00` pending total.
 

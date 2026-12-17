@@ -123,7 +123,8 @@ chatRouter.post(
     }
     const { socket_id: socketId, channel_name: channelName } = parsed.data;
     const userId = userIdOf(res);
-    if (channelName === notificationChannel(userId) && (await findRoles(userId)).isMentor) {
+    const roles = await findRoles(userId);
+    if (channelName === notificationChannel(userId) && (roles.isMentor || roles.isStudent)) {
       res.json(pusher.authorizeChannel(socketId, channelName));
       return;
     }

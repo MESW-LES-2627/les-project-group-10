@@ -26,10 +26,19 @@ export function formatHistoryDate(timestamp: string) {
   return `${formatTicketDate(date)} · ${time} Lisbon time`;
 }
 
-export function formatAttemptAmount({ amount_cents, currency }: PaymentAttempt) {
+function formatAttemptCents(cents: number, currency: string) {
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency,
     currencyDisplay: 'code',
-  }).format(amount_cents / 100);
+  }).format(cents / 100);
+}
+
+export function formatAttemptAmount({ amount_cents, currency }: PaymentAttempt) {
+  return formatAttemptCents(amount_cents, currency);
+}
+
+/** The platform fee charged at the time of this payment, not today's rate. */
+export function formatAttemptFee({ fee_cents, currency }: PaymentAttempt) {
+  return formatAttemptCents(fee_cents, currency);
 }

@@ -45,8 +45,8 @@ async function mentorWithRatings(ratings: number[]) {
       [studentId, rows[0].id],
     );
     await pool.query(
-      `INSERT INTO payment (booking_id, status, amount_cents, stripe_payment_intent_id)
-       VALUES ($1, 'succeeded', 3150, $2)`,
+      `INSERT INTO payment (booking_id, status, amount_cents, fee_cents, stripe_payment_intent_id)
+       VALUES ($1, 'succeeded', 3150, 150, $2)`,
       [booking.rows[0].id, `pi_${randomUUID()}`],
     );
     await pool.query(
