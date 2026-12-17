@@ -40,18 +40,47 @@ export async function createPayout(input: {
   paymentDate: string;
   reference: string;
 }) {
-  return withTransaction(async (client) => {
-    // Lock in a consistent order, then evaluate eligibility in a fresh statement after waiting.
-    await client.query('SELECT id FROM booking WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [
-      input.bookingIds,
-    ]);
-    const { rows } = await client.query<Session>(
-      `SELECT ${fields} FROM booking b ${joins} WHERE b.id = ANY($1::uuid[]) AND ${eligible}`,
-      [input.bookingIds],
-    );
+  try {
+    return await withTransaction(async (client) => {
+      // Lock in a consistent order, then evaluate eligibility in a fresh statement after waiting.
+      await client.query(
+        'SELECT id FROM booking WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+        [input.bookingIds],
+      );
+      const { rows } = await client.query<Session>(
+        `SELECT ${fields} FROM booking b ${joins} WHERE b.id = ANY($1::uuid[]) AND ${eligible}`,
+        [input.bookingIds],
+      );
+      if (
+        rows.length !== input.bookingIds.length ||
+        rows.some((row) => row.mentorId !== rows[0].mentorId || row.currency !== rows[0].currency)
+      ) {
+        throw new HttpError(
+          409,
+          'ineligible_payout',
+          'Sessions must be pending and belong to the same mentor and currency.',
+        );
+      }
+      const amount = rows.reduce((sum, row) => sum + row.amountCents, 0);
+      const payout = await client.query<{ id: string }>(
+        'INSERT INTO manual_payout (mentor_id, currency, amount_cents, payment_date, reference) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [rows[0].mentorId, rows[0].currency, amount, input.paymentDate, input.reference],
+      );
+      for (const row of rows)
+        await client.query(
+          'INSERT INTO manual_payout_booking (booking_id, payout_id, amount_cents) VALUES ($1, $2, $3)',
+          [row.bookingId, payout.rows[0].id, row.amountCents],
+        );
+      return payout.rows[0];
+    });
+  } catch (error) {
     if (
-      rows.length !== input.bookingIds.length ||
-      rows.some((row) => row.mentorId !== rows[0].mentorId || row.currency !== rows[0].currency)
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === '23505' &&
+      'constraint' in error &&
+      error.constraint === 'manual_payout_booking_pkey'
     ) {
       throw new HttpError(
         409,
@@ -59,16 +88,6 @@ export async function createPayout(input: {
         'Sessions must be pending and belong to the same mentor and currency.',
       );
     }
-    const amount = rows.reduce((sum, row) => sum + row.amountCents, 0);
-    const payout = await client.query<{ id: string }>(
-      'INSERT INTO manual_payout (mentor_id, currency, amount_cents, payment_date, reference) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-      [rows[0].mentorId, rows[0].currency, amount, input.paymentDate, input.reference],
-    );
-    for (const row of rows)
-      await client.query(
-        'INSERT INTO manual_payout_booking (booking_id, payout_id, amount_cents) VALUES ($1, $2, $3)',
-        [row.bookingId, payout.rows[0].id, row.amountCents],
-      );
-    return payout.rows[0];
-  });
+    throw error;
+  }
 }
