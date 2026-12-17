@@ -5,8 +5,8 @@ cannot sign in, and a session that was open before the ban is rejected on its ne
 
 ## Data model
 
-Migration `backend/db/migrations/018_ban.sql` adds a `ban` table and removes the old
-`"user".is_banned` column, so the ban table is the only source of truth.
+Migration `backend/db/migrations/018_ban.sql` adds a `ban` table. The ban table is the source of
+truth. The old `"user".is_banned` column stays, as a copy kept in sync by a trigger (see below).
 
 | Column        | Meaning                                                                  |
 | ------------- | ------------------------------------------------------------------------ |
@@ -24,16 +24,26 @@ Migration `backend/db/migrations/018_ban.sql` adds a `ban` table and removes the
 - The migration copies every user who had `is_banned = true` into a ban row with the reason
   "Banned before ban reasons were recorded".
 
-### `is_banned` is a function, not a column
+### `"user".is_banned` is a copy kept in sync by a trigger
 
-The migration creates `is_banned(u "user") RETURNS boolean`. PostgreSQL lets a function whose
+The deploy workflow runs migrations before it publishes the new code, so for a moment the release
+deployed before this one runs against the new schema, and it does again after a rollback. That
+release reads the bare column (`SELECT ..., is_banned FROM "user"`), so migration 018 cannot drop
+it. This is the "expand" half of an expand and contract change:
+
+- The trigger `ban_sync_user_is_banned` runs after every insert, delete and change of `unbanned_at`
+  or `user_id` on `ban`. It does not set `true` or `false`: it recomputes the flag as "this user has
+  an active ban row", so ban, unban, a second ban and a row deleted by hand all give the right value.
+- Never write `is_banned` directly. To ban or unban, insert or close a `ban` row. A flag set by
+  hand has no ban row, so the admin page cannot unban it (`409 not_banned`).
+- New code writes `"user".is_banned` or `u.is_banned`, always with the table name or alias.
+
+**Contract step (later, its own issue).** Once no release we could roll back to reads the bare
+column, a new migration drops the trigger and the column and creates a function
+`is_banned(u "user") RETURNS boolean` that checks the ban table. PostgreSQL lets a function whose
 only argument is a table row be called like a column ("functional notation"): `u.is_banned` means
-`is_banned(u)`. That is why the existing queries (mentor search and profile, posts, booking
-creation, the seed) still filter with `NOT u.is_banned` without changes.
-
-The table name or alias must be written. `SELECT is_banned FROM "user"` fails, while
-`SELECT "user".is_banned FROM "user"` and `SELECT u.is_banned FROM "user" u` work. `INSERT INTO
-"user" (..., is_banned)` no longer works: insert a `ban` row instead.
+`is_banned(u)`. Queries that write the table name or alias then keep working unchanged, but a bare
+`is_banned` will fail, which is why new code always qualifies it.
 
 ## API
 
@@ -74,7 +84,7 @@ Lifts the active ban. `204` with no body.
 
 ### What a ban blocks
 
-These checks existed before this issue and now read the ban table through `is_banned`:
+These checks existed before this issue and read `is_banned`, which now follows the ban table:
 
 - `POST /api/auth/login` answers `403 banned` ("This account has been banned") and sets no cookie.
 - `requireAuth` answers `403 banned` on every protected request. The session cookie is stateless,

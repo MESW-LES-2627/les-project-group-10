@@ -1,5 +1,7 @@
 -- Bans (issue #37). A user is banned while they have a ban row with unbanned_at IS NULL.
--- The ban table replaces the "user".is_banned flag, so there is one source of truth.
+-- The ban table is the source of truth. "user".is_banned stays as a copy kept in sync by a
+-- trigger, so the release deployed before this one (which reads the bare column) keeps working
+-- while this migration runs ahead of the new code, and after a rollback.
 -- Unbanning closes the row (sets unbanned_at) instead of deleting it, so past bans and their
 -- reasons are kept.
 CREATE TABLE ban (
@@ -22,15 +24,25 @@ SELECT id, 'Banned before ban reasons were recorded'
 FROM "user"
 WHERE is_banned;
 
-ALTER TABLE "user" DROP COLUMN is_banned;
-
--- is_banned takes a whole "user" row. PostgreSQL lets a function with one row-type argument be
--- called like a column ("functional notation"): u.is_banned means is_banned(u). So the queries
--- that filtered on the old column (NOT u.is_banned) keep working unchanged.
--- The table name or alias must be written: a bare is_banned is not resolved this way.
-CREATE FUNCTION is_banned(u "user") RETURNS boolean
-LANGUAGE sql
-STABLE
+-- Recompute the user's flag from the ban table on every change (ban, unban, re-ban, a row
+-- deleted by hand) instead of setting true or false, so the copy cannot drift from the source.
+-- On INSERT OLD is NULL and on DELETE NEW is NULL, so the IN list covers every case, including
+-- a row moved to another user (both users are recomputed).
+CREATE FUNCTION sync_user_is_banned() RETURNS trigger
+LANGUAGE plpgsql
 AS $$
-  SELECT EXISTS (SELECT 1 FROM ban b WHERE b.user_id = u.id AND b.unbanned_at IS NULL)
+BEGIN
+  UPDATE "user" u
+  SET is_banned = EXISTS (SELECT 1 FROM ban b WHERE b.user_id = u.id AND b.unbanned_at IS NULL)
+  WHERE u.id IN (OLD.user_id, NEW.user_id);
+  RETURN NULL;
+END;
 $$;
+
+CREATE TRIGGER ban_sync_user_is_banned
+AFTER INSERT OR UPDATE OF unbanned_at, user_id OR DELETE ON ban
+FOR EACH ROW EXECUTE FUNCTION sync_user_is_banned();
+
+-- Later (its own issue): once no release we could roll back to reads the bare column, a new
+-- migration drops this trigger and the column and replaces them with a function
+-- is_banned(u "user"), so u.is_banned keeps working through functional notation.

@@ -10,8 +10,9 @@ export type UserRow = {
   is_deleted: boolean;
 };
 
-// is_banned is not a column: it is the SQL function is_banned("user") from migration 018,
-// called with functional notation, which needs the table name ("user".is_banned).
+// is_banned is a copy of "has an active ban row", kept in sync by a trigger (migration 018).
+// It is written "user".is_banned because a later migration replaces the column with a function
+// is_banned("user"), and a function is only found through the table name (functional notation).
 const COLUMNS = 'id, username, email, password_hash, "user".is_banned AS is_banned, is_deleted';
 
 export async function insertUser(

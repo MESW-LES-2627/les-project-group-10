@@ -23,7 +23,7 @@ export type MentorListRow = {
 
 export type Page<T> = { users: T[]; total: number };
 
-// u.is_banned is the SQL function is_banned("user") (migration 018), not a column.
+// u.is_banned is a copy of "has an active ban row", kept in sync by a trigger (migration 018).
 // Soft-deleted users are hidden. "id" breaks created_at ties so pages stay stable.
 // $1 = page size, $2 = rows to skip.
 

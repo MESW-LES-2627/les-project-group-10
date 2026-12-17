@@ -21,6 +21,7 @@ const ids: Record<string, string> = {
   race: randomUUID(), // two admins ban at the same time
   invalid: randomUUID(), // ban requests with a bad reason
   deleted: randomUUID(), // soft-deleted
+  flag: randomUUID(), // checks the "user".is_banned copy kept by the trigger
 };
 
 let server: Server;
@@ -76,7 +77,7 @@ beforeAll(async () => {
   }
   await pool.query('INSERT INTO admin (user_id) VALUES ($1), ($2)', [ids.admin, ids.otherAdmin]);
   await pool.query('INSERT INTO student (user_id) SELECT unnest($1::uuid[])', [
-    [ids.student, ids.bystander, ids.repeat, ids.race, ids.invalid, ids.deleted],
+    [ids.student, ids.bystander, ids.repeat, ids.race, ids.invalid, ids.deleted, ids.flag],
   ]);
   await pool.query(
     `INSERT INTO mentor (user_id, headline, bio, onboarding_finished)
@@ -236,5 +237,37 @@ describe('DELETE /api/admin/users/:id/ban', () => {
       ['Second', true],
     ]);
     expect(await listedStudent(ids.repeat)).toMatchObject({ isBanned: true, banReason: 'Second' });
+  });
+});
+
+// Migration 018 keeps "user".is_banned as a column, synced from the ban table by a trigger, so the
+// release deployed before it keeps working while the migration runs ahead of the new code and
+// after a rollback. That release reads the bare column, as in this query.
+describe('"user".is_banned stays in sync for the previous release', () => {
+  async function previousReleaseFlag(userId: string) {
+    const { rows } = await pool.query<{ is_banned: boolean }>(
+      'SELECT id, username, email, password_hash, is_banned, is_deleted FROM "user" WHERE id = $1',
+      [userId],
+    );
+    return rows[0].is_banned;
+  }
+
+  it('follows ban, unban and a second ban', async () => {
+    expect(await previousReleaseFlag(ids.flag)).toBe(false);
+    expect((await ban(ids.flag, ids.admin, 'First')).status).toBe(201);
+    expect(await previousReleaseFlag(ids.flag)).toBe(true);
+    expect((await unban(ids.flag, ids.admin)).status).toBe(204);
+    expect(await previousReleaseFlag(ids.flag)).toBe(false);
+    expect((await ban(ids.flag, ids.admin, 'Second')).status).toBe(201);
+    expect(await previousReleaseFlag(ids.flag)).toBe(true);
+  });
+
+  it('is recomputed when ban rows are deleted by hand', async () => {
+    // deleting the closed "First" ban leaves the active "Second" ban, so the user stays banned
+    await pool.query('DELETE FROM ban WHERE user_id = $1 AND unbanned_at IS NOT NULL', [ids.flag]);
+    expect(await previousReleaseFlag(ids.flag)).toBe(true);
+
+    await pool.query('DELETE FROM ban WHERE user_id = $1', [ids.flag]);
+    expect(await previousReleaseFlag(ids.flag)).toBe(false);
   });
 });
