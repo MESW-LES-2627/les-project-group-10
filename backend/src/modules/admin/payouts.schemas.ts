@@ -6,6 +6,8 @@ export const createPayoutSchema = z.object({
     .min(1)
     .max(500)
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate bookings'),
-  paymentDate: z.iso.date(),
+  paymentDate: z.iso.date().refine((date) => date <= new Date().toISOString().slice(0, 10), {
+    message: 'Payment date cannot be in the future (UTC)',
+  }),
   reference: z.string().trim().min(1).max(500),
 });

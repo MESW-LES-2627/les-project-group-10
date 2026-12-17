@@ -144,6 +144,9 @@ describe('manual payouts', () => {
     );
   });
   it('rejects invalid and ineligible requests without changing pending sessions', async () => {
+    expect(
+      (await call('POST', ids.admin, { ...payout([ids.one]), paymentDate: '9999-12-31' })).status,
+    ).toBe(400);
     expect((await call('POST', ids.admin, { ...payout([ids.one]), reference: ' ' })).status).toBe(
       400,
     );

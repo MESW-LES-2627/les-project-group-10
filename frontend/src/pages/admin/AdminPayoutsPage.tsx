@@ -207,6 +207,7 @@ export default function AdminPayoutsPage() {
                     <input
                       required
                       type="date"
+                      max={new Date().toISOString().slice(0, 10)}
                       value={paymentDate}
                       onChange={(e) => setPaymentDate(e.target.value)}
                       className="rounded-lg border border-line bg-surface p-2"
