@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { hasRole } from '../../middleware/requireRole.js';
 import type { MentorSlotInput } from './mentors.slots.schemas.js';
 
 type Queryable = Pool | PoolClient;
@@ -25,8 +26,7 @@ function isOverlapError(error: unknown): boolean {
 }
 
 async function assertMentor(db: Queryable, userId: string): Promise<void> {
-  const { rowCount } = await db.query('SELECT 1 FROM mentor WHERE user_id = $1', [userId]);
-  if (!rowCount)
+  if (!(await hasRole(userId, 'mentor', db)))
     throw new HttpError(403, 'not_a_mentor', 'Only mentors can manage availability slots');
 }
 
