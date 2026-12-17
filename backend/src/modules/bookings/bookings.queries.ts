@@ -82,7 +82,7 @@ async function lockIdempotencyKey(client: PoolClient, idempotencyKey: string) {
 
 // A repeated request with the same key returns the booking it already created. The same key
 // with different input is rejected.
-async function findReplayedBooking(
+export async function findReplayedBooking(
   client: PoolClient,
   userId: string,
   input: StripeCheckoutInput,
