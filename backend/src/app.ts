@@ -16,6 +16,7 @@ import { studentsRouter } from './modules/student/student.routes.js';
 import { pool } from './db/pool.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { chatRouter } from './modules/chat/routes.js';
+import { pricingRouter } from './modules/pricing/pricing.routes.js';
 
 export const app = express();
 
@@ -43,6 +44,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api/auth', authRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/admin/settings', pricingRouter);
 app.use('/api/mentors', mentorsRouter);
 app.use('/api/bookings/history', bookingHistoryRouter);
 app.use('/api/bookings/mentor-sessions', mentorSessionsRouter);

@@ -15,6 +15,7 @@ import {
   attemptStatusLabels,
   bookingStatusLabels,
   formatAttemptAmount,
+  formatAttemptFee,
   formatHistoryDate,
 } from '@/lib/bookingHistory';
 import { formatReviewDate } from '@/lib/review';
@@ -164,6 +165,9 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
                 <li key={attempt.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-1 font-sans text-sm">
                     <span className="font-semibold text-ink">{formatAttemptAmount(attempt)}</span>
+                    <span className="text-ink-soft">
+                      Includes platform fee {formatAttemptFee(attempt)}
+                    </span>
                     <time dateTime={attempt.created_at} className="text-ink-muted">
                       {formatHistoryDate(attempt.created_at)}
                     </time>

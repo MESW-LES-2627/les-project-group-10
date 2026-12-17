@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { quoteMany } from '../pricing/pricing.queries.js';
 import { findMentorReviews } from '../reviews/reviews.queries.js';
 import type { MentorOnboardingInput, MentorProfileInput } from './mentors.schemas.js';
 
@@ -116,6 +117,8 @@ export async function findPublicMentor(id: string) {
       ORDER BY price_cents, title`,
     [id],
   );
+  // The pricing module works out each fee, so the booking panel shows what checkout will charge.
+  const quotes = await quoteMany(services.rows.map((row) => row.price_cents));
 
   const availability = await pool.query<{ date: string; time: string; service_id: string }>(
     `SELECT to_char(starts_at AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM-DD') AS date,
@@ -168,11 +171,12 @@ export async function findPublicMentor(id: string) {
     linkedinUrl: mentor.linkedin_url ?? '',
     skills: mentor.skills,
     subjects: mentor.subjects,
-    services: services.rows.map((row) => ({
+    services: services.rows.map((row, index) => ({
       id: row.id,
       title: row.title,
       description: row.description,
       priceCents: row.price_cents,
+      quote: quotes[index],
       durationMinutes: row.duration_minutes,
       availability: [...(slotsByServiceAndDate.get(row.id) ?? [])].map(([date, times]) => ({
         date,

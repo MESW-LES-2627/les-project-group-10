@@ -4,12 +4,23 @@ import { estimateReadTime, formatPostDate, postExcerpt } from '@/lib/mentorPosts
 import { formatReviewDate } from '@/lib/review';
 import type { AvatarTone, TagTone } from '@/components/ui';
 
+/**
+ * What booking this service costs, as worked out by the backend: the service price, the
+ * platform fee on top of it, and the total Stripe charges. All amounts are in cents.
+ */
+export interface ServiceQuote {
+  servicePriceCents: number;
+  feeCents: number;
+  totalCents: number;
+}
+
 export interface MentorService {
   id: string;
   title: string;
   description: string;
   duration: string;
   price: number;
+  quote: ServiceQuote;
   availability: MentorAvailability[];
 }
 
@@ -101,6 +112,7 @@ export interface MentorProfileResponse {
     title: string;
     description: string;
     priceCents: number;
+    quote: ServiceQuote;
     durationMinutes: number;
     availability: MentorAvailability[];
   }[];
@@ -160,6 +172,7 @@ export function toMentor(profile: MentorProfileResponse): Mentor {
       description: service.description,
       duration: `${service.durationMinutes} min`,
       price: service.priceCents / 100,
+      quote: service.quote,
       availability: service.availability,
     })),
     posts: (profile.posts ?? []).map((post) => ({

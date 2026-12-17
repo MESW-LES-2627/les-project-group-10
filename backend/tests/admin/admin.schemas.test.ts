@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { listUsersQuerySchema } from '../../src/modules/admin/admin.schemas.js';
+import {
+  banUserSchema,
+  MAX_BAN_REASON_LENGTH,
+  listUsersQuerySchema,
+} from '../../src/modules/admin/admin.schemas.js';
 
 describe('listUsersQuerySchema', () => {
   it('uses page 1 and page size 20 when nothing is given', () => {
@@ -29,5 +33,26 @@ describe('listUsersQuerySchema', () => {
     ['a repeated page parameter', { page: ['1', '2'] }],
   ])('rejects %s', (_name, query) => {
     expect(listUsersQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe('banUserSchema', () => {
+  it('trims the reason', () => {
+    expect(banUserSchema.parse({ reason: '  Spam  ' })).toEqual({ reason: 'Spam' });
+  });
+
+  it('accepts a reason at the maximum length', () => {
+    const reason = 'a'.repeat(MAX_BAN_REASON_LENGTH);
+    expect(banUserSchema.safeParse({ reason }).success).toBe(true);
+  });
+
+  it.each([
+    ['a missing reason', {}],
+    ['an empty reason', { reason: '' }],
+    ['a whitespace-only reason', { reason: '   ' }],
+    ['a reason that is too long', { reason: 'a'.repeat(MAX_BAN_REASON_LENGTH + 1) }],
+    ['a non-string reason', { reason: 42 }],
+  ])('rejects %s', (_name, body) => {
+    expect(banUserSchema.safeParse(body).success).toBe(false);
   });
 });

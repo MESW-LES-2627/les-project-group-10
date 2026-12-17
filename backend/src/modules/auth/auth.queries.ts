@@ -10,7 +10,10 @@ export type UserRow = {
   is_deleted: boolean;
 };
 
-const COLUMNS = 'id, username, email, password_hash, is_banned, is_deleted';
+// is_banned is a copy of "has an active ban row", kept in sync by a trigger (migration 018).
+// It is written "user".is_banned because a later migration replaces the column with a function
+// is_banned("user"), and a function is only found through the table name (functional notation).
+const COLUMNS = 'id, username, email, password_hash, "user".is_banned AS is_banned, is_deleted';
 
 export async function insertUser(
   client: PoolClient,

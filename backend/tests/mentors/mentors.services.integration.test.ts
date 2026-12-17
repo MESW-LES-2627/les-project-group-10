@@ -55,9 +55,11 @@ beforeAll(async () => {
   const password = await hashPassword('ServicesTest123!');
   for (const [role, id] of Object.entries(ids)) {
     await pool.query(
-      'INSERT INTO "user" (id, username, email, password_hash, is_banned, is_deleted) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id, role, `${id}@example.com`, password, role === 'banned', role === 'deleted'],
+      'INSERT INTO "user" (id, username, email, password_hash, is_deleted) VALUES ($1,$2,$3,$4,$5)',
+      [id, role, `${id}@example.com`, password, role === 'deleted'],
     );
+    if (role === 'banned')
+      await pool.query("INSERT INTO ban (user_id, reason) VALUES ($1, 'Test ban')", [id]);
     if (role !== 'student')
       await pool.query(
         'INSERT INTO mentor (user_id, headline, bio, onboarding_finished) VALUES ($1,$2,$3,true)',
@@ -89,7 +91,7 @@ beforeAll(async () => {
   );
   bookingId = booking.rows[0].id;
   await pool.query(
-    "INSERT INTO payment (booking_id, amount_cents, status) VALUES ($1,3150,'succeeded')",
+    "INSERT INTO payment (booking_id, amount_cents, fee_cents, status) VALUES ($1,3150,150,'succeeded')",
     [bookingId],
   );
 
@@ -111,6 +113,11 @@ afterAll(async () => {
   await pool.end();
 });
 
+// The fee depends on the stored rate, so only the parts that do not are compared exactly.
+function quoteFor(servicePriceCents: number) {
+  return { servicePriceCents, feeCents: expect.any(Number), totalCents: expect.any(Number) };
+}
+
 describe('mentor service management', () => {
   it('adds a service that becomes available for new bookings', async () => {
     const response = await request('/mentors/me/services', ids.owner, valid);
@@ -124,6 +131,7 @@ describe('mentor service management', () => {
       description: valid.description,
       priceCents: valid.priceCents,
       durationMinutes: valid.durationMinutes,
+      quote: quoteFor(valid.priceCents),
       availability: [],
     });
   });
@@ -145,6 +153,7 @@ describe('mentor service management', () => {
     expect(await publicServices()).toContainEqual({
       id: created.id,
       ...update,
+      quote: quoteFor(update.priceCents),
       availability: [],
     });
   });
