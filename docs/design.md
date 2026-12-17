@@ -505,10 +505,10 @@ We rate each coupling on three dimensions:
 
 Strong coupling is fine at a short distance, and a long distance is fine with weak coupling. The combination to watch is **strong, distant and volatile**.
 
-| Scenario                                                                                                       | Written            | Decision                                                                           | Status                                                                            |
-| -------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1) A platform fee written twice                    | End of iteration 1 | A backend pricing module owns the fee, and the frontend only shows what it returns | Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62)   |
-| [4.2](#42-scenario-2-mentor-search-that-runs-entirely-in-the-browser-iteration-2) Mentor search in the browser | End of iteration 2 | Search, filters and pagination move into one backend query                         | Planned in [#63](https://github.com/MESW-LES-2627/les-project-group-10/issues/63) |
+| Scenario                                                                                                       | Written            | Decision                                                                           | Status                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [4.1](#41-scenario-1-a-platform-fee-written-twice-iteration-1) A platform fee written twice                    | End of iteration 1 | A backend pricing module owns the fee, and the frontend only shows what it returns | Built in [#62](https://github.com/MESW-LES-2627/les-project-group-10/issues/62)                                                                                              |
+| [4.2](#42-scenario-2-mentor-search-that-runs-entirely-in-the-browser-iteration-2) Mentor search in the browser | End of iteration 2 | Search, filters and pagination move into one backend query                         | Built, see the [update](#42-scenario-2-mentor-search-that-runs-entirely-in-the-browser-iteration-2) ([#63](https://github.com/MESW-LES-2627/les-project-group-10/issues/63)) |
 
 ### 4.1. Scenario 1: A platform fee written twice (Iteration 1)
 
@@ -693,6 +693,11 @@ This is better balanced, not just more decoupled. The frontend and backend dista
 - the rating filter uses real ratings, now that reviews exist ([#65](https://github.com/MESW-LES-2627/les-project-group-10/pull/65), [#66](https://github.com/MESW-LES-2627/les-project-group-10/pull/66))
 
 Each fix added another frontend copy of knowledge the backend owns: a starting list of languages (`BASE_LANGUAGES`) and a fixed price range. So Relationship B is unchanged. The directory has also become more expensive: `findPublicMentor` now runs five queries per mentor instead of three, because profiles gained posts and reviews. The decision still stands. Only the step in #63 that hides the rating filter is no longer needed.
+
+**Update (11 December 2026).** Built. `GET /api/mentors` now takes the search criteria, runs one SQL query and returns one page of result cards with the total. `GET /api/mentors/search/options` returns the subjects, languages and price range from the stored data. The frontend no longer holds the search rules, `BASE_LANGUAGES` or a price range, so Relationship B is gone and Relationship A is now contract coupling. See [Mentor search](mentors/mentor-search.md). Two points differ from the decision above:
+
+- The filter options come from their own endpoint, not from the categories endpoint. A subject nobody teaches would be a filter that returns nothing, so only subjects that a listed mentor has are offered.
+- The rating filter is hidden after all. A filter running in the browser would only see one page of results, and the result card does not carry a rating. It returns when ratings can be filtered by the backend ([#31](https://github.com/MESW-LES-2627/les-project-group-10/issues/31)).
 
 ## 5. Existing design pattern instances
 

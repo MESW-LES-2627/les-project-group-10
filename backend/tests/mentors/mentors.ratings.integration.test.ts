@@ -58,11 +58,10 @@ async function mentorWithRatings(ratings: number[]) {
   return mentorId;
 }
 
-// Both public endpoints, read without a session cookie (as a visitor).
-async function publicSummaries(mentorId: string) {
-  const profile = (await (await fetch(`${origin}/api/mentors/${mentorId}`)).json()).mentor;
-  const list = (await (await fetch(`${origin}/api/mentors`)).json()).mentors;
-  return { profile, listed: list.find((mentor: { id: string }) => mentor.id === mentorId) };
+// The public profile, read without a session cookie (as a visitor). The search result cards
+// carry no rating: rating filters and sorting wait for the reviews user story.
+async function publicProfile(mentorId: string) {
+  return (await (await fetch(`${origin}/api/mentors/${mentorId}`)).json()).mentor;
 }
 
 beforeAll(async () => {
@@ -91,15 +90,13 @@ afterAll(async () => {
 
 describe('public mentor ratings', () => {
   it('reports no rating for a mentor without reviews', async () => {
-    const { profile, listed } = await publicSummaries(await mentorWithRatings([]));
-    for (const mentor of [profile, listed]) {
-      expect(mentor).toMatchObject({
-        rating: null,
-        averageRating: null,
-        reviewCount: 0,
-        reviews: [],
-      });
-    }
+    const profile = await publicProfile(await mentorWithRatings([]));
+    expect(profile).toMatchObject({
+      rating: null,
+      averageRating: null,
+      reviewCount: 0,
+      reviews: [],
+    });
   });
 
   it.each([
@@ -109,16 +106,14 @@ describe('public mentor ratings', () => {
     [[1, 2], 1.5, 1.5],
     [[5], 5, 5],
   ])('averages %j to %d and shows %d', async (ratings, average, rounded) => {
-    const { profile, listed } = await publicSummaries(await mentorWithRatings(ratings));
-    for (const mentor of [profile, listed]) {
-      expect(mentor.rating).toBe(rounded);
-      expect(mentor.averageRating).toBeCloseTo(average, 10);
-      expect(mentor.reviewCount).toBe(ratings.length);
-    }
+    const profile = await publicProfile(await mentorWithRatings(ratings));
+    expect(profile.rating).toBe(rounded);
+    expect(profile.averageRating).toBeCloseTo(average, 10);
+    expect(profile.reviewCount).toBe(ratings.length);
   });
 
   it('lets a visitor read every review with its rating and publication date', async () => {
-    const { profile } = await publicSummaries(await mentorWithRatings([3, 5]));
+    const profile = await publicProfile(await mentorWithRatings([3, 5]));
     expect(profile.reviews).toEqual([
       expect.objectContaining({ rating: 5, comment: 'Review 2', authorName: 'Student 2' }),
       expect.objectContaining({ rating: 3, comment: 'Review 1', authorName: 'Student 1' }),

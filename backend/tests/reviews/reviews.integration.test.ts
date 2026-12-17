@@ -261,12 +261,5 @@ describe('session reviews', () => {
       expect.objectContaining({ rating: 5, comment: 'Excellent', authorName: 'Ana Student' }),
     ]);
     expect(await publicMentor(otherMentor)).toMatchObject({ rating: 1, reviewCount: 1 });
-
-    // The mentor list carries the same summary.
-    const list = await (await fetch(`${origin}/api/mentors`)).json();
-    expect(list.mentors.find((m: { id: string }) => m.id === mentor)).toMatchObject({
-      rating: 4.5,
-      reviewCount: 2,
-    });
   });
 });

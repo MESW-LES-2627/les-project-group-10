@@ -172,10 +172,15 @@ describe('mentor profile HTTP and persistence', () => {
     expect(visible).toMatchObject(saved);
     expect(visible).not.toHaveProperty('email');
     expect(visible).not.toHaveProperty('password_hash');
-    const list = await (await request('/mentors')).json();
-    expect(list.mentors.find((mentor: { id: string }) => mentor.id === ids.owner)).toMatchObject(
-      saved,
-    );
+    // The search result card shows the saved headline, skills and subjects too.
+    const list = await (
+      await request(`/mentors?subjects=${encodeURIComponent(categoryNames[1])}`)
+    ).json();
+    expect(list.results.find((mentor: { id: string }) => mentor.id === ids.owner)).toMatchObject({
+      headline: saved.headline,
+      skills: saved.skills,
+      subjects: saved.subjects,
+    });
     expect(await unrelatedRecords()).toEqual(baseline);
   });
 
