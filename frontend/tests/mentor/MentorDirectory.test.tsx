@@ -5,6 +5,7 @@ import { MentorDirectory } from '@/components/mentors/MentorDirectory';
 import { getMentors } from '@/api/mentors';
 import type { Mentor } from '@/api/mentors';
 import { renderWithProviders } from '../support/render';
+import { fixtureQuote } from '../support/quote';
 
 vi.mock('@/api/mentors', () => ({
   getMentors: vi.fn(),
@@ -40,6 +41,7 @@ function buildMentor(overrides: Partial<Mentor> = {}): Mentor {
         description: 'Practice coding interview',
         duration: '60 min',
         price: 25,
+        quote: fixtureQuote(2500),
         availability: [],
       },
     ],
@@ -69,6 +71,7 @@ describe('MentorDirectory', () => {
             description: '1:1 mentoring call',
             duration: '60 min',
             price: 1.02,
+            quote: fixtureQuote(102),
             availability: [],
           },
         ],

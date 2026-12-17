@@ -98,8 +98,13 @@ async function expire(bookingId: string) {
     [bookingId],
   );
 }
+let originalFeeBasisPoints: number;
 beforeAll(async () => {
   execFileSync(process.execPath, ['--import', 'tsx', 'src/db/migrate.ts'], { env: process.env });
+  // These tests expect a EUR 30 service to cost EUR 31.50 in total, which is a 5 % fee.
+  originalFeeBasisPoints = (await pool.query('SELECT fee_basis_points FROM platform_fee_setting'))
+    .rows[0].fee_basis_points;
+  await pool.query('UPDATE platform_fee_setting SET fee_basis_points = 500');
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -120,6 +125,9 @@ afterAll(async () => {
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),
   );
+  await pool.query('UPDATE platform_fee_setting SET fee_basis_points = $1', [
+    originalFeeBasisPoints,
+  ]);
   await pool.query(
     'DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE student_id=ANY($1::uuid[]))',
     [users],

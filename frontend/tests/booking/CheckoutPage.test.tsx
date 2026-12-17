@@ -46,6 +46,7 @@ const booking: BookingRecord = {
   scheduled_at: '2026-11-20T18:00:00.000Z',
   payment_status: 'pending',
   amount_cents: 4450,
+  fee_cents: 150,
   service_id: 'service-1',
   service_title: 'Booked mock interview',
   service_price_cents: 4300,
@@ -119,6 +120,23 @@ describe('recoverable checkout', () => {
     );
     expect(resumed.router.state.location.search).toBe('?bookingId=booking-1');
     expect(screen.getByText('Booked mock interview')).toBeInTheDocument();
+  });
+
+  it('shows the fee the backend charged and the total it will take', async () => {
+    const charged = attempt('pending');
+    charged.booking = {
+      ...charged.booking,
+      service_price_cents: 3000,
+      fee_cents: 360,
+      amount_cents: 3360,
+    };
+    vi.mocked(getStripeCheckout).mockResolvedValue(charged);
+
+    renderCheckoutPage(`${checkoutPath}?bookingId=booking-1`);
+
+    expect(await screen.findByRole('button', { name: /pay €33\.60/i })).toBeEnabled();
+    expect(screen.getByText('Platform fee').nextSibling).toHaveTextContent('€3.60');
+    expect(screen.getByText('Session fee').nextSibling).toHaveTextContent('€30.00');
   });
 
   it('shows a new payment form after explicitly retrying a failed attempt', async () => {

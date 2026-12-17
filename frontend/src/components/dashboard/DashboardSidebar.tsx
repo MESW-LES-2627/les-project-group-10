@@ -78,6 +78,7 @@ export function DashboardSidebar({ open, onNavigate }: DashboardSidebarProps) {
       ? [
           { label: 'Users', icon: UsersRound, href: '/dashboard/admin/users' },
           { label: 'Payouts', icon: Briefcase, href: '/dashboard/admin/payouts' },
+          { label: 'Settings', icon: Settings, href: '/dashboard/admin/settings' },
         ]
       : []),
   ];
