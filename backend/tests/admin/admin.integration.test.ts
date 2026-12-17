@@ -40,7 +40,7 @@ beforeAll(async () => {
   execFileSync(process.execPath, ['--import', 'tsx', 'src/db/migrate.ts'], { env: process.env });
   const password = await hashPassword('AdminTest123!');
   const users: [string, string | null, boolean, boolean][] = [
-    // [id, created_at (null = now), is_banned, is_deleted]
+    // [id, created_at (null = now), banned, is_deleted]
     [ids.admin, null, false, false],
     [ids.bannedAdmin, null, true, false],
     [ids.student, createdAt.student, false, false],
@@ -51,10 +51,13 @@ beforeAll(async () => {
   ];
   for (const [id, created, isBanned, isDeleted] of users) {
     await pool.query(
-      `INSERT INTO "user" (id, username, email, password_hash, is_banned, is_deleted, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))`,
-      [id, `user-${id.slice(0, 8)}`, `${id}@example.com`, password, isBanned, isDeleted, created],
+      `INSERT INTO "user" (id, username, email, password_hash, is_deleted, created_at)
+       VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, now()))`,
+      [id, `user-${id.slice(0, 8)}`, `${id}@example.com`, password, isDeleted, created],
     );
+    if (isBanned) {
+      await pool.query("INSERT INTO ban (user_id, reason) VALUES ($1, 'Test ban')", [id]);
+    }
   }
   await pool.query('INSERT INTO admin (user_id) VALUES ($1), ($2)', [ids.admin, ids.bannedAdmin]);
   await pool.query('INSERT INTO student (user_id) VALUES ($1), ($2), ($3), ($4)', [
@@ -132,6 +135,7 @@ describe('GET /api/admin/students', () => {
     for (const user of body.users) {
       expect(Object.keys(user).sort()).toEqual([
         'alsoMentor',
+        'banReason',
         'createdAt',
         'email',
         'id',
@@ -150,8 +154,16 @@ describe('GET /api/admin/students', () => {
     expect(mine.map((u: { id: string }) => u.id)).toEqual([ids.both, ids.banned, ids.student]);
     const byId = Object.fromEntries(mine.map((u: { id: string }) => [u.id, u]));
     expect(byId[ids.both]).toMatchObject({ alsoMentor: true, isBanned: false });
-    expect(byId[ids.banned]).toMatchObject({ alsoMentor: false, isBanned: true });
-    expect(byId[ids.student]).toMatchObject({ alsoMentor: false, isBanned: false });
+    expect(byId[ids.banned]).toMatchObject({
+      alsoMentor: false,
+      isBanned: true,
+      banReason: 'Test ban',
+    });
+    expect(byId[ids.student]).toMatchObject({
+      alsoMentor: false,
+      isBanned: false,
+      banReason: null,
+    });
     const allIds = body.users.map((u: { id: string }) => u.id);
     expect(new Set(allIds).size).toBe(allIds.length);
   });
@@ -199,6 +211,7 @@ describe('GET /api/admin/mentors', () => {
     for (const user of body.users) {
       expect(Object.keys(user).sort()).toEqual([
         'alsoStudent',
+        'banReason',
         'createdAt',
         'email',
         'id',

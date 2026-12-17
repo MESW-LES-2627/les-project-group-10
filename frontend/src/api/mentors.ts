@@ -2,6 +2,8 @@ import { apiGet, apiPost, apiPut, ApiError } from './client';
 import { getInitials, tagsFromSkills, mentorBioExcerpt } from '@/lib/mentorProfile';
 import { estimateReadTime, formatPostDate, postExcerpt } from '@/lib/mentorPosts';
 import { formatReviewDate } from '@/lib/review';
+import { MENTOR_PAGE_SIZE, searchParamsFromState } from '@/lib/mentorSearch';
+import type { MentorSearchState } from '@/lib/mentorSearch';
 import type { AvatarTone, TagTone } from '@/components/ui';
 
 /**
@@ -90,10 +92,43 @@ export interface Mentor {
   reviews: MentorReview[];
 }
 
-/** Load the public database catalog so checkout uses the same prices and slots as the server. */
-export async function getMentors(): Promise<Mentor[]> {
-  const { mentors } = await apiGet<{ mentors: MentorProfileResponse[] }>('/api/mentors');
-  return mentors.map(toMentor);
+/** A search result card: what `GET /api/mentors` returns for each matching mentor. */
+export interface MentorSearchResult {
+  id: string;
+  name: string;
+  headline: string;
+  subjects: string[];
+  skills: string[];
+  languages: string[];
+  /** The cheapest active service, in cents; null when the mentor has no active service. */
+  startingPriceCents: number | null;
+}
+
+/** One page of search results; `total` counts the matching mentors on every page. */
+export interface MentorSearchPage {
+  results: MentorSearchResult[];
+  total: number;
+  page: number;
+}
+
+/** What `GET /api/mentors/search/options` returns: the values the filters can offer. */
+export interface MentorSearchOptions {
+  subjects: { name: string; count: number }[];
+  languages: { name: string; count: number }[];
+  /** The range of starting prices in cents; null while no mentor has a price. */
+  priceRangeCents: { min: number; max: number } | null;
+}
+
+/** One page of mentors matching the search criteria. The backend does the searching. */
+export function getMentors(criteria: MentorSearchState): Promise<MentorSearchPage> {
+  const params = searchParamsFromState(criteria);
+  params.set('pageSize', String(MENTOR_PAGE_SIZE));
+  return apiGet(`/api/mentors?${params}`);
+}
+
+/** The subjects, languages and price range the search filters can offer. */
+export function getMentorSearchOptions(): Promise<MentorSearchOptions> {
+  return apiGet('/api/mentors/search/options');
 }
 
 /** What `GET /api/mentors/:id` returns. */

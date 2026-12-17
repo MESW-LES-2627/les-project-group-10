@@ -1,6 +1,4 @@
 import { pool } from '../../db/pool.js';
-import { HttpError } from '../../middleware/errorHandler.js';
-import { findRoles } from '../auth/auth.queries.js';
 import { summarizeMentorPayouts } from './mentors.payouts.summary.js';
 import type { MentorPayoutRow, MentorPayoutSummary } from './mentors.payouts.summary.js';
 
@@ -11,17 +9,9 @@ export type {
 } from './mentors.payouts.summary.js';
 export { summarizeMentorPayouts };
 
-export async function assertMentorPayoutAccess(userId: string): Promise<void> {
-  const { isMentor } = await findRoles(userId);
-  if (!isMentor) {
-    throw new HttpError(403, 'not_a_mentor', 'Only mentors can view payouts');
-  }
-}
-
 // Completed sessions with a succeeded payment, priced from booking.service_price_cents
 // (originally agreed service price excluding the platform fee).
 export async function listMentorPayouts(mentorId: string): Promise<MentorPayoutSummary> {
-  await assertMentorPayoutAccess(mentorId);
   const { rows } = await pool.query<MentorPayoutRow>(
     `SELECT b.id AS "bookingId",
             p.id AS "paymentId",

@@ -2,14 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { getAdminMentors, getAdminStudents } from '@/api/admin';
+import { banUser, getAdminMentors, getAdminStudents, unbanUser } from '@/api/admin';
+import { ApiError } from '@/api/client';
 import type { AdminMentor, AdminStudent, AdminUserPage } from '@/api/admin';
 import type { AuthContextValue } from '@/auth/authContext';
 import { useAuth } from '@/auth/useAuth';
 import AdminUsersPage from '@/pages/admin/AdminUsersPage';
 
 vi.mock('@/auth/useAuth', () => ({ useAuth: vi.fn() }));
-vi.mock('@/api/admin', () => ({ getAdminStudents: vi.fn(), getAdminMentors: vi.fn() }));
+vi.mock('@/api/admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/admin')>()),
+  getAdminStudents: vi.fn(),
+  getAdminMentors: vi.fn(),
+  banUser: vi.fn(),
+  unbanUser: vi.fn(),
+}));
 
 const admin = {
   id: 'admin-1',
@@ -26,6 +33,7 @@ const ana: AdminStudent = {
   username: 'Ana Silva',
   email: 'ana@example.com',
   isBanned: false,
+  banReason: null,
   createdAt: '2026-03-10T12:00:00Z',
   alsoMentor: true,
 };
@@ -34,6 +42,7 @@ const carlos: AdminStudent = {
   username: 'Carlos Mendes',
   email: 'carlos@example.com',
   isBanned: true,
+  banReason: 'Repeated no-shows',
   createdAt: '2026-03-09T12:00:00Z',
   alsoMentor: false,
 };
@@ -42,6 +51,7 @@ const rui: AdminMentor = {
   username: 'Rui Costa',
   email: 'rui@example.com',
   isBanned: false,
+  banReason: null,
   createdAt: '2026-02-01T12:00:00Z',
   alsoStudent: false,
 };
@@ -180,5 +190,116 @@ describe('admin users page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'));
     expect(getAdminStudents).not.toHaveBeenCalled();
     expect(getAdminMentors).not.toHaveBeenCalled();
+  });
+});
+
+describe('banning and unbanning', () => {
+  function rowOf(name: string) {
+    return screen.getByText(name).closest('tr') as HTMLElement;
+  }
+
+  it('shows the ban reason under the Banned status, and one action per row', async () => {
+    open();
+    await screen.findByText('Ana Silva');
+    expect(within(rowOf('Carlos Mendes')).getByText('Repeated no-shows')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Action' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ban Ana Silva' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unban Carlos Mendes' })).toBeInTheDocument();
+  });
+
+  it('requires a reason before calling the API', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ban Ana Silva' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ban Ana Silva?' });
+
+    await user.type(within(dialog).getByLabelText('Reason'), '   ');
+    await user.click(within(dialog).getByRole('button', { name: 'Ban user' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Reason is required');
+    expect(banUser).not.toHaveBeenCalled();
+  });
+
+  it('bans with the trimmed reason, then reloads the list from the server', async () => {
+    const user = userEvent.setup();
+    vi.mocked(banUser).mockResolvedValue({
+      ban: { userId: ana.id, reason: 'Spam', bannedAt: '2026-12-15T10:00:00Z' },
+    });
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ban Ana Silva' }));
+    vi.mocked(getAdminStudents).mockResolvedValue(
+      pageOf([{ ...ana, isBanned: true, banReason: 'Spam' }, carlos]),
+    );
+    await user.type(screen.getByLabelText('Reason'), '  Spam  ');
+    await user.click(screen.getByRole('button', { name: 'Ban user' }));
+
+    expect(banUser).toHaveBeenCalledWith(ana.id, 'Spam');
+    expect(await screen.findByRole('status')).toHaveTextContent('Ana Silva was banned.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(within(rowOf('Ana Silva')).getByText('Banned')).toBeInTheDocument());
+    expect(within(rowOf('Ana Silva')).getByText('Spam')).toBeInTheDocument();
+    expect(getAdminStudents).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the dialog open with the error and does not change the row when the ban fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(banUser).mockRejectedValue(
+      new ApiError(409, 'This user is already banned', 'already_banned'),
+    );
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ban Ana Silva' }));
+    await user.type(screen.getByLabelText('Reason'), 'Spam');
+    await user.click(screen.getByRole('button', { name: 'Ban user' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'This user is already banned',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Ban user' })).toBeEnabled();
+    expect(within(rowOf('Ana Silva')).getByText('Active')).toBeInTheDocument();
+    expect(getAdminStudents).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a connection error when the request does not reach the server', async () => {
+    const user = userEvent.setup();
+    vi.mocked(unbanUser).mockRejectedValue(new TypeError('Failed to fetch'));
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Unban Carlos Mendes' }));
+    await user.click(screen.getByRole('button', { name: 'Unban user' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server');
+    expect(within(rowOf('Carlos Mendes')).getByText('Banned')).toBeInTheDocument();
+  });
+
+  it('unbans after confirmation and reloads the list', async () => {
+    const user = userEvent.setup();
+    vi.mocked(unbanUser).mockResolvedValue(undefined);
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Unban Carlos Mendes' }));
+    expect(screen.getByRole('dialog', { name: 'Unban Carlos Mendes?' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Reason')).not.toBeInTheDocument();
+    vi.mocked(getAdminStudents).mockResolvedValue(
+      pageOf([ana, { ...carlos, isBanned: false, banReason: null }]),
+    );
+    await user.click(screen.getByRole('button', { name: 'Unban user' }));
+
+    expect(unbanUser).toHaveBeenCalledWith(carlos.id);
+    expect(await screen.findByRole('status')).toHaveTextContent('Carlos Mendes was unbanned.');
+    await waitFor(() =>
+      expect(within(rowOf('Carlos Mendes')).getByText('Active')).toBeInTheDocument(),
+    );
+  });
+
+  it('closes without calling the API on Cancel or Escape', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ban Ana Silva' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Unban Carlos Mendes' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(banUser).not.toHaveBeenCalled();
+    expect(unbanUser).not.toHaveBeenCalled();
   });
 });

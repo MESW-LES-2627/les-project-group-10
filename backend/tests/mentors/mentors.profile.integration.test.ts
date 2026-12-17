@@ -68,9 +68,11 @@ beforeAll(async () => {
   const password = await hashPassword('ProfileTest123!');
   for (const [role, id] of Object.entries(ids)) {
     await pool.query(
-      'INSERT INTO "user" (id, username, email, password_hash, is_banned, is_deleted) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id, role, `${id}@example.com`, password, role === 'banned', role === 'deleted'],
+      'INSERT INTO "user" (id, username, email, password_hash, is_deleted) VALUES ($1,$2,$3,$4,$5)',
+      [id, role, `${id}@example.com`, password, role === 'deleted'],
     );
+    if (role === 'banned')
+      await pool.query("INSERT INTO ban (user_id, reason) VALUES ($1, 'Test ban')", [id]);
     if (role !== 'student')
       await pool.query(
         'INSERT INTO mentor (user_id, headline, bio, onboarding_finished) VALUES ($1,$2,$3,$4)',
@@ -170,10 +172,15 @@ describe('mentor profile HTTP and persistence', () => {
     expect(visible).toMatchObject(saved);
     expect(visible).not.toHaveProperty('email');
     expect(visible).not.toHaveProperty('password_hash');
-    const list = await (await request('/mentors')).json();
-    expect(list.mentors.find((mentor: { id: string }) => mentor.id === ids.owner)).toMatchObject(
-      saved,
-    );
+    // The search result card shows the saved headline, skills and subjects too.
+    const list = await (
+      await request(`/mentors?subjects=${encodeURIComponent(categoryNames[1])}`)
+    ).json();
+    expect(list.results.find((mentor: { id: string }) => mentor.id === ids.owner)).toMatchObject({
+      headline: saved.headline,
+      skills: saved.skills,
+      subjects: saved.subjects,
+    });
     expect(await unrelatedRecords()).toEqual(baseline);
   });
 

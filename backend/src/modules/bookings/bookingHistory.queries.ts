@@ -2,8 +2,7 @@ import { pool } from '../../db/pool.js';
 import { REVIEWABLE_BOOKING } from '../reviews/reviews.queries.js';
 import type { SavedReview } from '../reviews/reviews.queries.js';
 
-type BookingStatus = 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
-type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
+import type { BookingStatus, PaymentStatus } from './lifecycle.js';
 
 interface BookingSnapshot {
   id: string;

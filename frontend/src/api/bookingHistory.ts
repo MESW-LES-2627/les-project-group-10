@@ -1,9 +1,10 @@
+import type { BookingStatus, PaymentStatus } from '@/lib/bookingStatus';
 import { apiGet, apiPut } from './client';
 import type { SessionReview } from './reviews';
 
 interface BookingSnapshot {
   id: string;
-  status: 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
+  status: BookingStatus;
   scheduled_at: string;
   service_title: string;
   duration_minutes: number;
@@ -16,7 +17,7 @@ export interface BookingHistorySummary extends BookingSnapshot {
 
 export interface PaymentAttempt {
   id: string;
-  status: 'pending' | 'succeeded' | 'failed' | 'expired';
+  status: PaymentStatus;
   amount_cents: number;
   /** The platform fee that was charged with this payment; amount_cents already includes it. */
   fee_cents: number;

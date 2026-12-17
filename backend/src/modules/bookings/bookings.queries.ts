@@ -6,13 +6,19 @@ import {
 } from '../notifications/notifications.queries.js';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { hasRole } from '../../middleware/requireRole.js';
 import { quote } from '../pricing/pricing.queries.js';
 import type { StripeCheckoutInput } from './bookings.schemas.js';
+import {
+  bookingStatusAfter,
+  canRetry,
+  holdsSlotSql,
+  type BookingStatus,
+  type PaymentOutcome,
+  type PaymentStatus,
+} from './lifecycle.js';
 
 const RESERVATION_MINUTES = 10;
-
-type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
-type BookingStatus = 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
 
 async function findBookableService(client: PoolClient, serviceId: string) {
   const { rows } = await client.query<{
@@ -35,7 +41,7 @@ async function findBookableService(client: PoolClient, serviceId: string) {
 async function requireFreeSlot(client: PoolClient, slotId: string | undefined) {
   if (slotId) {
     const occupied = await client.query(
-      "SELECT 1 FROM booking WHERE availability_slot_id = $1 AND status <> 'cancelled'",
+      `SELECT 1 FROM booking b WHERE b.availability_slot_id = $1 AND ${holdsSlotSql('b')}`,
       [slotId],
     );
     if (!occupied.rowCount) return;
@@ -82,7 +88,7 @@ async function lockIdempotencyKey(client: PoolClient, idempotencyKey: string) {
 
 // A repeated request with the same key returns the booking it already created. The same key
 // with different input is rejected.
-async function findReplayedBooking(
+export async function findReplayedBooking(
   client: PoolClient,
   userId: string,
   input: StripeCheckoutInput,
@@ -115,8 +121,7 @@ async function findReplayedBooking(
 }
 
 async function requireStudent(client: PoolClient, userId: string) {
-  const student = await client.query('SELECT 1 FROM student WHERE user_id = $1', [userId]);
-  if (!student.rowCount)
+  if (!(await hasRole(userId, 'student', client)))
     throw new HttpError(403, 'not_a_student', 'Only student accounts can book a session');
 }
 
@@ -221,13 +226,7 @@ export async function retryBooking(
     'SELECT id, status, amount_cents, fee_cents, currency FROM payment WHERE booking_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1',
     [bookingId],
   );
-  if (
-    !previous ||
-    previous.id !== attemptId ||
-    booking.status !== 'cancelled' ||
-    !['failed', 'expired'].includes(previous.status)
-  )
-    return;
+  if (!canRetry(booking, previous, attemptId)) return;
 
   // Stripe reconciliation for other expired occupants is scoped to this slot before retry starts.
   const service = await findBookableService(client, booking.service_id);
@@ -380,12 +379,12 @@ async function findUnattachedExpiredAttempt(client: PoolClient, paymentId: strin
 async function applyOutcome(
   client: PoolClient,
   attempt: { id: string; booking_id: string },
-  outcome: Exclude<PaymentStatus, 'pending'>,
+  outcome: PaymentOutcome,
 ) {
   await client.query('UPDATE payment SET status = $2 WHERE id = $1', [attempt.id, outcome]);
   await client.query('UPDATE booking SET status = $2 WHERE id = $1', [
     attempt.booking_id,
-    outcome === 'succeeded' ? 'confirmed' : 'cancelled',
+    bookingStatusAfter(outcome),
   ]);
   const studentId = await insertStudentPaymentNotification(client, attempt.id, outcome);
   const mentorId =
@@ -403,10 +402,7 @@ export function expireUnattachedPayment(paymentId: string) {
   });
 }
 
-export function markStripePaymentResult(
-  intentId: string,
-  outcome: Exclude<PaymentStatus, 'pending'>,
-) {
+export function markStripePaymentResult(intentId: string, outcome: PaymentOutcome) {
   return withTransaction(async (client) => {
     const attempt = await findAttemptByIntent(client, intentId);
     if (!attempt) return;
