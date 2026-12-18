@@ -28,6 +28,7 @@ import BookingConfirmedPage from '@/pages/mentors/BookingConfirmedPage';
 import StudentProfilePage from '@/pages/dashboard/StudentProfilePage';
 import EditStudentProfilePage from '@/pages/dashboard/EditStudentProfilePage';
 import DashboardFindMentorsPage from '@/pages/dashboard/DashboardFindMentorsPage';
+import AdminPayoutsPage from '@/pages/admin/AdminPayoutsPage';
 import AdminUsersPage from '@/pages/admin/AdminUsersPage';
 import AdminSettingsPage from '@/pages/admin/AdminSettingsPage';
 import MentorSlotsPage from '@/pages/dashboard/MentorSlotsPage';
@@ -161,6 +162,14 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <AdminUsersPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/admin/payouts',
+    element: (
+      <RequireAuth>
+        <AdminPayoutsPage />
       </RequireAuth>
     ),
   },
