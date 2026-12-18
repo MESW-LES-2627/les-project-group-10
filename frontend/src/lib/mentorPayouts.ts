@@ -19,5 +19,13 @@ export function formatPayoutAmount(amountCents: number, currency: string): strin
 }
 
 export function formatPayoutDate(timestamp: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(timestamp)) {
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(`${timestamp}T00:00:00Z`));
+  }
   return formatHistoryDate(timestamp);
 }

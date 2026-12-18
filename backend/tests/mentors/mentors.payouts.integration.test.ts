@@ -119,6 +119,13 @@ afterAll(async () => {
     );
   }
   await pool.query(
+    'DELETE FROM manual_payout_booking WHERE booking_id IN (SELECT id FROM booking WHERE student_id = $1)',
+    [ids.student],
+  );
+  await pool.query('DELETE FROM manual_payout WHERE mentor_id = ANY($1::uuid[])', [
+    [ids.mentor, ids.otherMentor, ids.emptyMentor],
+  ]);
+  await pool.query(
     'DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE student_id = $1)',
     [ids.student],
   );
@@ -146,6 +153,7 @@ describe('mentor payout tracking', () => {
     );
     await createPayment(pendingBooking.id, 'failed', 3150);
     const pendingPaymentId = await createPayment(pendingBooking.id, 'succeeded', 3150, 'pending');
+    await createPayment(pendingBooking.id, 'succeeded', 3150, 'pending');
 
     // Second completed + succeeded (already paid out): originally €20.00 (+ €1.50 platform fee)
     const paidBooking = await createBooking(
@@ -157,7 +165,8 @@ describe('mentor payout tracking', () => {
       2000,
     );
     const paidOutAt = new Date('2026-12-01T10:30:00.000Z');
-    await createPayment(paidBooking.id, 'succeeded', 2150, 'paid', paidOutAt, 'MANUAL-PAYOUT-001');
+    await createPayment(paidBooking.id, 'succeeded', 2150, 'pending');
+    await createPayment(paidBooking.id, 'failed', 2150, 'paid', paidOutAt, 'MANUAL-PAYOUT-001');
 
     // Non-eligible bookings: confirmed (not completed), cancelled, completed with failed payment, and other mentor's booking
     const confirmedBooking = await createBooking(
@@ -198,11 +207,11 @@ describe('mentor payout tracking', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = await response.json();
 
-    expect(body.pendingTotalCents).toBe(3000);
-    expect(body.paidTotalCents).toBe(2000);
-    expect(body.pendingCount).toBe(1);
-    expect(body.paidCount).toBe(1);
-    expect(body.currency).toBe('eur');
+    expect(body.totalsByCurrency[0].pendingTotalCents).toBe(3000);
+    expect(body.totalsByCurrency[0].paidTotalCents).toBe(2000);
+    expect(body.totalsByCurrency[0].pendingCount).toBe(1);
+    expect(body.totalsByCurrency[0].paidCount).toBe(1);
+    expect(body.totalsByCurrency[0].currency).toBe('eur');
     expect(body.payouts).toHaveLength(2);
     expect(body.payouts[0]).toMatchObject({
       bookingId: pendingBooking.id,
@@ -224,22 +233,29 @@ describe('mentor payout tracking', () => {
       payoutReference: 'MANUAL-PAYOUT-001',
     });
 
-    // Simulate an admin recording the pending payout; refreshing mentor payouts shows paid + date + reference.
-    const secondPaidAt = new Date('2026-12-05T12:00:00.000Z');
-    await pool.query(
-      `UPDATE payment
-          SET payout_status = 'paid', paid_out_at = $2, payout_reference = $3
-        WHERE id = $1`,
-      [pendingPaymentId, secondPaidAt, 'MANUAL-PAYOUT-002'],
-    );
+    const adminPending = await (await request('/admin/payouts', ids.admin)).json();
+    expect(
+      adminPending.pending.filter(
+        (row: { bookingId: string }) => row.bookingId === pendingBooking.id,
+      ),
+    ).toHaveLength(1);
+    expect(
+      (
+        await request('/admin/payouts', ids.admin, 'POST', {
+          bookingIds: [pendingBooking.id],
+          paymentDate: '2026-12-05',
+          reference: 'MANUAL-PAYOUT-002',
+        })
+      ).status,
+    ).toBe(201);
 
     const refreshed = await (await request('/mentors/me/payouts', ids.mentor)).json();
-    expect(refreshed.pendingTotalCents).toBe(0);
-    expect(refreshed.paidTotalCents).toBe(5000);
+    expect(refreshed.totalsByCurrency[0].pendingTotalCents).toBe(0);
+    expect(refreshed.totalsByCurrency[0].paidTotalCents).toBe(5000);
     expect(refreshed.payouts[0]).toMatchObject({
       bookingId: pendingBooking.id,
       payoutStatus: 'paid',
-      paidOutAt: secondPaidAt.toISOString(),
+      paidOutAt: '2026-12-05',
       payoutReference: 'MANUAL-PAYOUT-002',
     });
   });
@@ -249,12 +265,68 @@ describe('mentor payout tracking', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       payouts: [],
-      pendingTotalCents: 0,
-      paidTotalCents: 0,
-      pendingCount: 0,
-      paidCount: 0,
-      currency: 'eur',
+      totalsByCurrency: [
+        {
+          pendingTotalCents: 0,
+          paidTotalCents: 0,
+          pendingCount: 0,
+          paidCount: 0,
+          currency: 'eur',
+        },
+      ],
     });
+  });
+
+  it('keeps totals per currency and matches the admin choice for payment retries', async () => {
+    const serviceId = await createService(ids.emptyMentor, 'Currency test', 1200);
+    const booking = await createBooking(
+      ids.student,
+      serviceId,
+      -1,
+      'completed',
+      'Currency test',
+      1200,
+    );
+    const first = await createPayment(booking.id, 'succeeded', 1350);
+    await pool.query("UPDATE payment SET currency = 'usd' WHERE id = $1", [first]);
+    await createPayment(booking.id, 'succeeded', 1350);
+    const euroBooking = await createBooking(
+      ids.student,
+      serviceId,
+      -2,
+      'completed',
+      'Euro test',
+      800,
+    );
+    await createPayment(euroBooking.id, 'succeeded', 950);
+
+    const mentor = await (await request('/mentors/me/payouts', ids.emptyMentor)).json();
+    const admin = await (await request('/admin/payouts', ids.admin)).json();
+    expect(mentor.payouts).toHaveLength(2);
+    expect(
+      mentor.payouts.find((row: { bookingId: string }) => row.bookingId === booking.id).currency,
+    ).toBe('usd');
+    expect(
+      admin.pending.find((row: { bookingId: string }) => row.bookingId === booking.id).currency,
+    ).toBe('usd');
+    expect(mentor.totalsByCurrency).toEqual(
+      expect.arrayContaining([
+        {
+          currency: 'usd',
+          pendingTotalCents: 1200,
+          paidTotalCents: 0,
+          pendingCount: 1,
+          paidCount: 0,
+        },
+        {
+          currency: 'eur',
+          pendingTotalCents: 800,
+          paidTotalCents: 0,
+          pendingCount: 1,
+          paidCount: 0,
+        },
+      ]),
+    );
   });
 
   it('denies access when requesting another mentor payouts or trying to mark a payout as paid', async () => {

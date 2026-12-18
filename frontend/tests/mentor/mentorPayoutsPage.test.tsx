@@ -70,11 +70,15 @@ beforeEach(() => {
   vi.mocked(useAuth).mockImplementation(() => auth);
   const initialSummary: MentorPayoutsSummary = {
     payouts: [pendingPayout, paidPayout],
-    pendingTotalCents: 4000,
-    paidTotalCents: 1500,
-    pendingCount: 1,
-    paidCount: 1,
-    currency: 'eur',
+    totalsByCurrency: [
+      {
+        pendingTotalCents: 4000,
+        paidTotalCents: 1500,
+        pendingCount: 1,
+        paidCount: 1,
+        currency: 'eur',
+      },
+    ],
   };
   vi.mocked(getMentorPayouts).mockResolvedValue(initialSummary);
 });
@@ -113,26 +117,34 @@ describe('MentorPayoutsPage', () => {
     vi.mocked(getMentorPayouts)
       .mockResolvedValueOnce({
         payouts: [pendingPayout],
-        pendingTotalCents: 4000,
-        paidTotalCents: 0,
-        pendingCount: 1,
-        paidCount: 0,
-        currency: 'eur',
+        totalsByCurrency: [
+          {
+            pendingTotalCents: 4000,
+            paidTotalCents: 0,
+            pendingCount: 1,
+            paidCount: 0,
+            currency: 'eur',
+          },
+        ],
       })
       .mockResolvedValueOnce({
         payouts: [
           {
             ...pendingPayout,
             payoutStatus: 'paid',
-            paidOutAt: '2026-12-02T16:30:00Z',
+            paidOutAt: '2026-12-02',
             payoutReference: 'ADMIN-TRANSFER-42',
           },
         ],
-        pendingTotalCents: 0,
-        paidTotalCents: 4000,
-        pendingCount: 0,
-        paidCount: 1,
-        currency: 'eur',
+        totalsByCurrency: [
+          {
+            pendingTotalCents: 0,
+            paidTotalCents: 4000,
+            pendingCount: 0,
+            paidCount: 1,
+            currency: 'eur',
+          },
+        ],
       });
 
     open();
@@ -150,17 +162,47 @@ describe('MentorPayoutsPage', () => {
   it('shows an empty state and zero pending total when no completed sessions qualify', async () => {
     vi.mocked(getMentorPayouts).mockResolvedValueOnce({
       payouts: [],
-      pendingTotalCents: 0,
-      paidTotalCents: 0,
-      pendingCount: 0,
-      paidCount: 0,
-      currency: 'eur',
+      totalsByCurrency: [
+        {
+          pendingTotalCents: 0,
+          paidTotalCents: 0,
+          pendingCount: 0,
+          paidCount: 0,
+          currency: 'eur',
+        },
+      ],
     });
 
     open();
     expect(await screen.findByText('No eligible completed sessions yet.')).toBeInTheDocument();
     const summary = within(screen.getByRole('region', { name: 'Payout summary' }));
     expect(summary.getAllByText(/EUR\s*0\.00/)).toHaveLength(2);
+  });
+
+  it('shows separate totals for each currency', async () => {
+    vi.mocked(getMentorPayouts).mockResolvedValueOnce({
+      payouts: [pendingPayout, { ...paidPayout, currency: 'usd' }],
+      totalsByCurrency: [
+        {
+          currency: 'eur',
+          pendingTotalCents: 4000,
+          paidTotalCents: 0,
+          pendingCount: 1,
+          paidCount: 0,
+        },
+        {
+          currency: 'usd',
+          pendingTotalCents: 0,
+          paidTotalCents: 1500,
+          pendingCount: 0,
+          paidCount: 1,
+        },
+      ],
+    });
+    open();
+    const summary = within(await screen.findByRole('region', { name: 'Payout summary' }));
+    expect(summary.getByText(/EUR\s*40\.00/)).toBeInTheDocument();
+    expect(summary.getByText(/USD\s*15\.00/)).toBeInTheDocument();
   });
 
   it('guards non-mentors and shows retry on load error', async () => {

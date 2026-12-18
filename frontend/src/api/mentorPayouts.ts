@@ -17,6 +17,10 @@ export interface MentorPayoutRecord {
 
 export interface MentorPayoutsSummary {
   payouts: MentorPayoutRecord[];
+  totalsByCurrency: PayoutCurrencyTotals[];
+}
+
+export interface PayoutCurrencyTotals {
   pendingTotalCents: number;
   paidTotalCents: number;
   pendingCount: number;

@@ -111,18 +111,22 @@ function MentorPayoutsContent() {
       )}
 
       <section aria-label="Payout summary" className="grid gap-4 sm:grid-cols-2">
-        <SummaryCard
-          label="Pending total"
-          amount={formatPayoutAmount(summary.pendingTotalCents, summary.currency)}
-          detail={`${summary.pendingCount} ${summary.pendingCount === 1 ? 'session' : 'sessions'} awaiting payout`}
-          accent="pending"
-        />
-        <SummaryCard
-          label="Paid total"
-          amount={formatPayoutAmount(summary.paidTotalCents, summary.currency)}
-          detail={`${summary.paidCount} ${summary.paidCount === 1 ? 'session' : 'sessions'} paid out`}
-          accent="paid"
-        />
+        {summary.totalsByCurrency.map((total) => (
+          <div key={total.currency} className="contents">
+            <SummaryCard
+              label="Pending total"
+              amount={formatPayoutAmount(total.pendingTotalCents, total.currency)}
+              detail={`${total.pendingCount} ${total.pendingCount === 1 ? 'session' : 'sessions'} awaiting payout`}
+              accent="pending"
+            />
+            <SummaryCard
+              label="Paid total"
+              amount={formatPayoutAmount(total.paidTotalCents, total.currency)}
+              detail={`${total.paidCount} ${total.paidCount === 1 ? 'session' : 'sessions'} paid out`}
+              accent="paid"
+            />
+          </div>
+        ))}
       </section>
 
       <section
@@ -145,7 +149,7 @@ function MentorPayoutsContent() {
         ) : (
           <ol role="list" className="divide-y divide-line">
             {summary.payouts.map((payout) => (
-              <PayoutRow key={payout.paymentId} payout={payout} />
+              <PayoutRow key={payout.bookingId} payout={payout} />
             ))}
           </ol>
         )}

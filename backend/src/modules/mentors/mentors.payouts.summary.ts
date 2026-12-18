@@ -9,12 +9,16 @@ export type MentorPayoutRow = {
   amountOwedCents: number;
   currency: string;
   payoutStatus: PayoutStatus;
-  paidOutAt: Date | null;
+  paidOutAt: string | Date | null;
   payoutReference: string | null;
 };
 
 export type MentorPayoutSummary = {
   payouts: MentorPayoutRow[];
+  totalsByCurrency: CurrencyTotals[];
+};
+
+export type CurrencyTotals = {
   pendingTotalCents: number;
   paidTotalCents: number;
   pendingCount: number;
@@ -23,27 +27,33 @@ export type MentorPayoutSummary = {
 };
 
 export function summarizeMentorPayouts(payouts: MentorPayoutRow[]): MentorPayoutSummary {
-  let pendingTotalCents = 0;
-  let paidTotalCents = 0;
-  let pendingCount = 0;
-  let paidCount = 0;
-
+  const totals = new Map<string, CurrencyTotals>();
   for (const payout of payouts) {
+    const currency = payout.currency;
+    const total = totals.get(currency) ?? {
+      currency,
+      pendingTotalCents: 0,
+      paidTotalCents: 0,
+      pendingCount: 0,
+      paidCount: 0,
+    };
     if (payout.payoutStatus === 'pending') {
-      pendingTotalCents += payout.amountOwedCents;
-      pendingCount += 1;
+      total.pendingTotalCents += payout.amountOwedCents;
+      total.pendingCount += 1;
     } else {
-      paidTotalCents += payout.amountOwedCents;
-      paidCount += 1;
+      total.paidTotalCents += payout.amountOwedCents;
+      total.paidCount += 1;
     }
+    totals.set(currency, total);
   }
-
-  return {
-    payouts,
-    pendingTotalCents,
-    paidTotalCents,
-    pendingCount,
-    paidCount,
-    currency: payouts[0]?.currency ?? 'eur',
-  };
+  if (totals.size === 0) {
+    totals.set('eur', {
+      currency: 'eur',
+      pendingTotalCents: 0,
+      paidTotalCents: 0,
+      pendingCount: 0,
+      paidCount: 0,
+    });
+  }
+  return { payouts, totalsByCurrency: [...totals.values()] };
 }

@@ -24,11 +24,15 @@ describe('summarizeMentorPayouts', () => {
   it('returns zero totals and eur default when there are no eligible payouts', () => {
     expect(summarizeMentorPayouts([])).toEqual({
       payouts: [],
-      pendingTotalCents: 0,
-      paidTotalCents: 0,
-      pendingCount: 0,
-      paidCount: 0,
-      currency: 'eur',
+      totalsByCurrency: [
+        {
+          pendingTotalCents: 0,
+          paidTotalCents: 0,
+          pendingCount: 0,
+          paidCount: 0,
+          currency: 'eur',
+        },
+      ],
     });
   });
 
@@ -46,10 +50,10 @@ describe('summarizeMentorPayouts', () => {
       }),
     ]);
 
-    expect(summary.pendingTotalCents).toBe(5500);
-    expect(summary.paidTotalCents).toBe(2200);
-    expect(summary.pendingCount).toBe(2);
-    expect(summary.paidCount).toBe(1);
-    expect(summary.currency).toBe('eur');
+    expect(summary.totalsByCurrency[0].pendingTotalCents).toBe(5500);
+    expect(summary.totalsByCurrency[0].paidTotalCents).toBe(2200);
+    expect(summary.totalsByCurrency[0].pendingCount).toBe(2);
+    expect(summary.totalsByCurrency[0].paidCount).toBe(1);
+    expect(summary.totalsByCurrency[0].currency).toBe('eur');
   });
 });
