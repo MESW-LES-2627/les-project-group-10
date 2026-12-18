@@ -12,6 +12,8 @@ import {
   listStudents,
 } from './admin.queries.js';
 import { banUserSchema, listUsersQuerySchema } from './admin.schemas.js';
+import { createPayout, listPayouts } from './payouts.queries.js';
+import { createPayoutSchema } from './payouts.schemas.js';
 import { isUniqueViolation } from '../../db/errors.js';
 
 export const adminRouter = Router();
@@ -32,6 +34,15 @@ adminRouter.get('/mentors', async (req, res) => {
   const { page, pageSize } = parseBody(listUsersQuerySchema, req.query);
   const { users, total } = await listMentors(page, pageSize);
   res.json({ users, page, pageSize, total });
+});
+
+adminRouter.get('/payouts', async (_req, res) => {
+  res.json(await listPayouts());
+});
+
+adminRouter.post('/payouts', async (req, res) => {
+  const input = parseBody(createPayoutSchema, req.body);
+  res.status(201).json(await createPayout(input));
 });
 
 // Returns the user id from the URL once it is known to be a user that can be banned.

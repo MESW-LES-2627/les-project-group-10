@@ -2,6 +2,7 @@
 
 ## Features
 
+- [Manual mentor payouts](admin/manual-payouts.md)
 - [Admin user list](admin/admin-user-list.md)
 - [Banning and unbanning users](admin/admin-ban-users.md)
 - [Stripe payments](payments/stripe.md)
