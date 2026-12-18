@@ -2,8 +2,7 @@ import { pool } from '../../db/pool.js';
 import { REVIEWABLE_BOOKING } from '../reviews/reviews.queries.js';
 import type { SavedReview } from '../reviews/reviews.queries.js';
 
-type BookingStatus = 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
-type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
+import type { BookingStatus, PaymentStatus } from './lifecycle.js';
 
 interface BookingSnapshot {
   id: string;
@@ -22,6 +21,7 @@ interface PaymentAttempt {
   id: string;
   status: PaymentStatus;
   amount_cents: number;
+  fee_cents: number;
   currency: string;
   created_at: string;
 }
@@ -29,6 +29,7 @@ interface PaymentAttempt {
 interface MentorSession extends BookingSnapshot {
   student_name: string;
   payment_status: PaymentStatus | null;
+  fee_cents: number | null;
 }
 
 interface JoiningDetails {
@@ -46,7 +47,7 @@ const JOINING_DETAILS_FIELD = `CASE WHEN ${CAN_JOIN}
 const BOOKED_SESSION_FIELDS = `b.id, b.status, b.scheduled_at, b.service_title,
   b.service_duration_minutes AS duration_minutes`;
 const LATEST_PAYMENT_JOIN = `LEFT JOIN LATERAL (
-  SELECT id, status, amount_cents, currency, created_at
+  SELECT id, status, amount_cents, fee_cents, currency, created_at
   FROM payment WHERE booking_id = b.id
   ORDER BY created_at DESC, id DESC LIMIT 1
 ) p ON true`;
@@ -57,7 +58,7 @@ const BOOKING_SOURCE = `FROM booking b JOIN service s ON s.id = b.service_id
   JOIN "user" u ON u.id = s.mentor_id`;
 
 const MENTOR_SESSION_FIELDS = `${BOOKED_SESSION_FIELDS}, u.username AS student_name,
-  p.status AS payment_status`;
+  p.status AS payment_status, p.fee_cents`;
 const MENTOR_SESSION_SOURCE = `FROM booking b JOIN service s ON s.id = b.service_id
   JOIN "user" u ON u.id = b.student_id
   ${LATEST_PAYMENT_JOIN}`;
@@ -103,7 +104,7 @@ export async function findBookingHistoryDetails(bookingId: string, studentId: st
      COALESCE((
        SELECT json_agg(p ORDER BY p.created_at DESC, p.id DESC)
        FROM (
-         SELECT id, status, amount_cents, currency, created_at
+         SELECT id, status, amount_cents, fee_cents, currency, created_at
          FROM payment WHERE booking_id = b.id
        ) p
      ), '[]'::json) AS payments

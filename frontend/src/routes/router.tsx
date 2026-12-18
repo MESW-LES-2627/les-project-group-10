@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import EditMentorProfilePage from '@/pages/mentors/EditMentorProfilePage';
 import MentorServicesPage from '@/pages/dashboard/MentorServicesPage';
+import MentorPayoutsPage from '@/pages/dashboard/MentorPayoutsPage';
 import MentorPostsPage from '@/pages/dashboard/MentorPostsPage';
 import MentorPostPage from '@/pages/mentors/MentorPostPage';
 import LandingPage from '@/pages/landing/LandingPage';
@@ -28,7 +29,9 @@ import BookingConfirmedPage from '@/pages/mentors/BookingConfirmedPage';
 import StudentProfilePage from '@/pages/dashboard/StudentProfilePage';
 import EditStudentProfilePage from '@/pages/dashboard/EditStudentProfilePage';
 import DashboardFindMentorsPage from '@/pages/dashboard/DashboardFindMentorsPage';
+import AdminPayoutsPage from '@/pages/admin/AdminPayoutsPage';
 import AdminUsersPage from '@/pages/admin/AdminUsersPage';
+import AdminSettingsPage from '@/pages/admin/AdminSettingsPage';
 import MentorSlotsPage from '@/pages/dashboard/MentorSlotsPage';
 import MentorSessionsPage from '@/pages/dashboard/MentorSessionsPage';
 import MentorSessionDetailsPage from '@/pages/dashboard/MentorSessionDetailsPage';
@@ -156,10 +159,34 @@ export const router = createBrowserRouter([
     ),
   },
   {
+    path: '/dashboard/payouts',
+    element: (
+      <RequireAuth>
+        <MentorPayoutsPage />
+      </RequireAuth>
+    ),
+  },
+  {
     path: '/dashboard/admin/users',
     element: (
       <RequireAuth>
         <AdminUsersPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/admin/payouts',
+    element: (
+      <RequireAuth>
+        <AdminPayoutsPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/dashboard/admin/settings',
+    element: (
+      <RequireAuth>
+        <AdminSettingsPage />
       </RequireAuth>
     ),
   },

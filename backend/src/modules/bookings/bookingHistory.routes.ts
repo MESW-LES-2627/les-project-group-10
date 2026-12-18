@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { HttpError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
+import { requireRole } from '../../middleware/requireRole.js';
 import { parseBody } from '../../middleware/validate.js';
-import { findRoles } from '../auth/auth.queries.js';
 import {
   findBookingHistory,
   findBookingHistoryDetails,
@@ -15,9 +15,7 @@ import { bookingIdSchema, joiningDetailsSchema } from './bookings.schemas.js';
 export const bookingHistoryRouter = Router();
 export const mentorSessionsRouter = Router();
 
-bookingHistoryRouter.use(requireAuth, async (_req, res, next) => {
-  const { isStudent } = await findRoles(res.locals.user.id);
-  if (!isStudent) throw new HttpError(403, 'not_a_student', 'Only students have booking history');
+bookingHistoryRouter.use(requireAuth, requireRole('student'), (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
@@ -35,10 +33,8 @@ bookingHistoryRouter.get('/:bookingId', async (req, res) => {
   res.json({ booking });
 });
 
-mentorSessionsRouter.use(requireAuth, async (_req, res, next) => {
+mentorSessionsRouter.use(requireAuth, requireRole('mentor'), (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
-  const { isMentor } = await findRoles(res.locals.user.id);
-  if (!isMentor) throw new HttpError(403, 'not_a_mentor', 'Only mentors can view mentor sessions');
   next();
 });
 

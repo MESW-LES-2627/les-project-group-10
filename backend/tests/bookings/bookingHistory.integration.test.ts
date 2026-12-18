@@ -53,8 +53,8 @@ async function newBooking(
 
 async function newAttempt(bookingId: string, status: string, createdAt: string, amount = 3150) {
   const { rows } = await pool.query<{ id: string }>(
-    `INSERT INTO payment (booking_id, status, amount_cents, currency, created_at, stripe_payment_intent_id)
-     VALUES ($1, $2, $3, 'eur', $4, $5) RETURNING id`,
+    `INSERT INTO payment (booking_id, status, amount_cents, fee_cents, currency, created_at, stripe_payment_intent_id)
+     VALUES ($1, $2, $3, 150, 'eur', $4, $5) RETURNING id`,
     [bookingId, status, amount, createdAt, `pi_${randomUUID()}`],
   );
   return rows[0].id;
@@ -93,6 +93,26 @@ afterAll(async () => {
   await pool.query('DELETE FROM service WHERE mentor_id = ANY($1::uuid[])', [users]);
   await pool.query('DELETE FROM "user" WHERE id = ANY($1::uuid[])', [users]);
   await pool.end();
+});
+
+describe('role guards', () => {
+  it('returns 403 not_a_student when a non-student hits /api/bookings/history', async () => {
+    const mentor = await newUser('Role-guard mentor', 'mentor');
+    const res = await request(mentor);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: { code: 'not_a_student', message: expect.any(String) },
+    });
+  });
+
+  it('returns 403 not_a_mentor when a non-mentor hits /api/bookings/mentor-sessions', async () => {
+    const student = await newUser('Role-guard student', 'student');
+    const res = await mentorRequest(student);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: { code: 'not_a_mentor', message: expect.any(String) },
+    });
+  });
 });
 
 describe('student booking history', () => {
@@ -155,15 +175,34 @@ describe('student booking history', () => {
       duration_minutes: 60,
       service_price_cents: 3000,
       payments: [
-        { id: attemptIds[2], status: 'succeeded', amount_cents: 3150, currency: 'eur' },
-        { id: attemptIds[1], status: 'expired', amount_cents: 3150, currency: 'eur' },
-        { id: attemptIds[0], status: 'failed', amount_cents: 2650, currency: 'eur' },
+        {
+          id: attemptIds[2],
+          status: 'succeeded',
+          amount_cents: 3150,
+          fee_cents: 150,
+          currency: 'eur',
+        },
+        {
+          id: attemptIds[1],
+          status: 'expired',
+          amount_cents: 3150,
+          fee_cents: 150,
+          currency: 'eur',
+        },
+        {
+          id: attemptIds[0],
+          status: 'failed',
+          amount_cents: 2650,
+          fee_cents: 150,
+          currency: 'eur',
+        },
       ],
     });
     expect(booking.payments[0]).toEqual({
       id: attemptIds[2],
       status: 'succeeded',
       amount_cents: 3150,
+      fee_cents: 150,
       currency: 'eur',
       created_at: expect.any(String),
     });
@@ -277,6 +316,7 @@ describe('mentor session history', () => {
         scheduled_at: scheduled_at.toISOString(),
         status: 'pending_payment',
         payment_status: 'pending',
+        fee_cents: 150,
         joining_details: null,
       },
     });

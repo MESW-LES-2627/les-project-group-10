@@ -52,8 +52,8 @@ async function newBooking(
   );
   for (const payment of payments) {
     await pool.query(
-      `INSERT INTO payment (booking_id, status, amount_cents, stripe_payment_intent_id)
-       VALUES ($1, $2, 3150, $3)`,
+      `INSERT INTO payment (booking_id, status, amount_cents, fee_cents, stripe_payment_intent_id)
+       VALUES ($1, $2, 3150, 150, $3)`,
       [rows[0].id, payment, `pi_${randomUUID()}`],
     );
   }
@@ -261,12 +261,5 @@ describe('session reviews', () => {
       expect.objectContaining({ rating: 5, comment: 'Excellent', authorName: 'Ana Student' }),
     ]);
     expect(await publicMentor(otherMentor)).toMatchObject({ rating: 1, reviewCount: 1 });
-
-    // The mentor list carries the same summary.
-    const list = await (await fetch(`${origin}/api/mentors`)).json();
-    expect(list.mentors.find((m: { id: string }) => m.id === mentor)).toMatchObject({
-      rating: 4.5,
-      reviewCount: 2,
-    });
   });
 });

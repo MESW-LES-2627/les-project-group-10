@@ -3,13 +3,12 @@ import clsx from 'clsx';
 import { Button } from '@/components/ui';
 import type { MentorService } from '@/api/mentors';
 import {
-  PLATFORM_FEE,
   dayNumber,
+  formatCents,
   formatEuro,
   formatMonthYear,
   formatShortDate,
   sessionRange,
-  sessionTotal,
   shiftWeek,
   startOfWeek,
   weekDates,
@@ -47,7 +46,6 @@ export function BookingPanel({
     [service.availability],
   );
   const times = service.availability.find((slot) => slot.date === date)?.times ?? [];
-  const total = sessionTotal(service.price);
 
   return (
     <aside
@@ -176,11 +174,11 @@ export function BookingPanel({
         </div>
         <div className="flex items-center justify-between font-sans text-sm text-ink-soft">
           <span>Platform fee</span>
-          <span>{formatEuro(PLATFORM_FEE)}</span>
+          <span>{formatCents(service.quote.feeCents)}</span>
         </div>
         <div className="flex items-center justify-between font-sans text-base font-semibold text-ink">
           <span>Total</span>
-          <span>{formatEuro(total)}</span>
+          <span>{formatCents(service.quote.totalCents)}</span>
         </div>
       </div>
 

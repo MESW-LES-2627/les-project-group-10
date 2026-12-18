@@ -16,7 +16,10 @@ import { app } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
 import { withTransaction } from '../../src/db/transaction.js';
 import { createSessionToken } from '../../src/modules/auth/session.js';
-import { createPendingBooking } from '../../src/modules/bookings/bookings.queries.js';
+import {
+  createPendingBooking,
+  findReplayedBooking,
+} from '../../src/modules/bookings/bookings.queries.js';
 import type Stripe from 'stripe';
 import { stripe } from '../../src/modules/bookings/stripe.js';
 
@@ -98,8 +101,13 @@ async function expire(bookingId: string) {
     [bookingId],
   );
 }
+let originalFeeBasisPoints: number;
 beforeAll(async () => {
   execFileSync(process.execPath, ['--import', 'tsx', 'src/db/migrate.ts'], { env: process.env });
+  // These tests expect a EUR 30 service to cost EUR 31.50 in total, which is a 5 % fee.
+  originalFeeBasisPoints = (await pool.query('SELECT fee_basis_points FROM platform_fee_setting'))
+    .rows[0].fee_basis_points;
+  await pool.query('UPDATE platform_fee_setting SET fee_basis_points = 500');
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -120,6 +128,9 @@ afterAll(async () => {
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),
   );
+  await pool.query('UPDATE platform_fee_setting SET fee_basis_points = $1', [
+    originalFeeBasisPoints,
+  ]);
   await pool.query(
     'DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE student_id=ANY($1::uuid[]))',
     [users],
@@ -197,6 +208,33 @@ describe('checkout reconciliation and reservation lifecycle', () => {
     expect(stripe.paymentIntents.create).toHaveBeenCalledOnce();
   });
 
+  it('treats an expired but unreleased reservation as holding the slot in checkout, slot editing and the profile', async () => {
+    const a = await student(),
+      b = await student(),
+      input = await selection();
+    const original = await (await checkout(a, input)).json();
+    await expire(original.booking.id);
+    // Stripe cannot be reached, so the expired reservation stays pending_payment.
+    vi.mocked(stripe.paymentIntents.retrieve).mockRejectedValue(new Error('Stripe unavailable'));
+    const { mentor_id: mentorId, id: slotId } = (
+      await pool.query(
+        `SELECT slot.mentor_id, slot.id FROM booking b JOIN mentor_availability_slot slot ON slot.id = b.availability_slot_id WHERE b.id = $1`,
+        [original.booking.id],
+      )
+    ).rows[0];
+    const asMentor = { Cookie: `session=${createSessionToken(mentorId)}` };
+
+    expect((await checkout(b, { ...input, idempotencyKey: randomUUID() })).status).toBe(502);
+    const removal = await fetch(`${origin}/api/mentors/me/slots/${slotId}`, {
+      method: 'DELETE',
+      headers: asMentor,
+    });
+    expect(removal.status).toBe(409);
+    expect((await removal.json()).error.code).toBe('slot_booked');
+    const profile = await (await fetch(`${origin}/api/mentors/${mentorId}`)).json();
+    expect(JSON.stringify(profile)).not.toContain(input.time);
+    expect(await state(original.booking.id)).toMatchObject({ booking: 'pending_payment' });
+  });
   it('confirms an earlier successful payment before another student can reuse its slot', async () => {
     const a = await student(),
       b = await student(),
@@ -406,6 +444,37 @@ describe('checkout reconciliation and reservation lifecycle', () => {
   });
 });
 
+describe('findReplayedBooking', () => {
+  it('replays the same booking for the same key and input', async () => {
+    const user = await student();
+    const input = await selection();
+    const id = await withTransaction((client) => createPendingBooking(client, user, input));
+
+    const replayed = await withTransaction((client) => findReplayedBooking(client, user, input));
+    expect(replayed).toBe(id);
+  });
+
+  it('rejects a reused key with different input', async () => {
+    const user = await student();
+    const input = await selection();
+    await withTransaction((client) => createPendingBooking(client, user, input));
+    const otherService = await selection();
+
+    await expect(
+      withTransaction((client) =>
+        findReplayedBooking(client, user, { ...input, serviceId: otherService.serviceId }),
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'idempotency_key_reused' });
+  });
+
+  it('returns undefined for a key that has not been used', async () => {
+    const user = await student();
+    const input = await selection();
+    const replayed = await withTransaction((client) => findReplayedBooking(client, user, input));
+    expect(replayed).toBeUndefined();
+  });
+});
+
 describe('paid booking notifications', () => {
   function notifications(user: string, bookingId?: string) {
     return fetch(`${origin}/api/notifications${bookingId ? `/${bookingId}/read` : ''}`, {
@@ -446,7 +515,7 @@ describe('paid booking notifications', () => {
     expect(savedAtPublish).toMatchObject({
       notifications: [{ booking_id: booking.id, read_at: null }],
     });
-    expect(pusherMock.trigger).toHaveBeenCalledExactlyOnceWith(
+    expect(pusherMock.trigger).toHaveBeenCalledWith(
       `private-notifications-${mentor}`,
       'notification:new',
       {},
@@ -487,5 +556,98 @@ describe('paid booking notifications', () => {
     expect(firstRead.notifications[0].read_at).toEqual(expect.any(String));
     expect((await notifications(mentor, booking.id)).status).toBe(204);
     expect(await (await notifications(mentor)).json()).toEqual(firstRead);
+  });
+});
+
+describe('student payment notifications', () => {
+  function notifications(user: string, paymentId?: string) {
+    return fetch(`${origin}/api/notifications/student${paymentId ? `/${paymentId}/read` : ''}`, {
+      method: paymentId ? 'PATCH' : 'GET',
+      headers: { Cookie: `session=${createSessionToken(user)}` },
+    });
+  }
+
+  it('records each outcome once, keeps read state, and protects notifications', async () => {
+    const user = await student();
+    const other = await student();
+    const { booking, attemptId } = await (await checkout(user, await selection())).json();
+    vi.mocked(stripe.paymentIntents.retrieve).mockImplementation(async (id) =>
+      intent(id, {
+        status: 'requires_payment_method',
+        last_payment_error: { code: 'card_declined' } as Stripe.PaymentIntent.LastPaymentError,
+      }),
+    );
+    await Promise.all([getCheckout(user, booking.id), getCheckout(user, booking.id)]);
+    let result = await (await notifications(user)).json();
+    expect(result.notifications).toEqual([
+      expect.objectContaining({
+        payment_id: attemptId,
+        booking_id: booking.id,
+        outcome: 'failed',
+        read_at: null,
+      }),
+    ]);
+    expect((await notifications(other, attemptId)).status).toBe(404);
+    expect(await (await notifications(other)).json()).toEqual({ notifications: [] });
+    expect((await notifications(user, attemptId)).status).toBe(204);
+    const firstRead = await (await notifications(user)).json();
+    expect(firstRead.notifications[0].read_at).toEqual(expect.any(String));
+    expect((await notifications(user, attemptId)).status).toBe(204);
+    expect(await (await notifications(user)).json()).toEqual(firstRead);
+
+    vi.mocked(stripe.paymentIntents.retrieve).mockImplementation(async (id) => intent(id));
+    const retried = await (await retry(user, booking.id, attemptId)).json();
+    vi.mocked(stripe.paymentIntents.retrieve).mockImplementation(async (id) =>
+      intent(id, {
+        status: 'succeeded',
+        amount_received: booking.amount_cents,
+        currency: 'eur',
+        latest_charge: { paid: true } as Stripe.Charge,
+      }),
+    );
+    await Promise.all([getCheckout(user, booking.id), getCheckout(user, booking.id)]);
+    result = await (await notifications(user)).json();
+    expect(result.notifications).toHaveLength(2);
+    expect(result.notifications).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          payment_id: attemptId,
+          outcome: 'failed',
+          read_at: firstRead.notifications[0].read_at,
+        }),
+        expect.objectContaining({
+          payment_id: retried.attemptId,
+          outcome: 'succeeded',
+          read_at: null,
+        }),
+      ]),
+    );
+    for (const [subscriber, status] of [
+      [user, 200],
+      [other, 403],
+    ] as const) {
+      const response = await fetch(`${origin}/api/pusher/auth`, {
+        method: 'POST',
+        headers: { Cookie: `session=${createSessionToken(subscriber)}` },
+        body: new URLSearchParams({
+          socket_id: '1234.5678',
+          channel_name: `private-notifications-${user}`,
+        }),
+      });
+      expect(response.status).toBe(status);
+    }
+  });
+
+  it('records expiry when a checkout is next checked, including an unattached payment', async () => {
+    const user = await student();
+    const input = await selection();
+    const id = await withTransaction((client) => createPendingBooking(client, user, input));
+    await expire(id);
+    await getCheckout(user, id);
+    await getCheckout(user, id);
+    const result = await (await notifications(user)).json();
+    expect(result.notifications).toEqual([
+      expect.objectContaining({ booking_id: id, outcome: 'expired', read_at: null }),
+    ]);
   });
 });

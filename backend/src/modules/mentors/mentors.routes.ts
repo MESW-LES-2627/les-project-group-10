@@ -3,15 +3,17 @@ import { z } from 'zod';
 import { withTransaction } from '../../db/transaction.js';
 import { HttpError } from '../../middleware/errorHandler.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
+import { requireRole } from '../../middleware/requireRole.js';
 import { parseBody } from '../../middleware/validate.js';
 import {
   completeOnboarding,
   findPublicMentor,
-  findPublicMentors,
   findProfileEditor,
   updateMentorProfile,
 } from './mentors.queries.js';
 import { mentorOnboardingSchema, mentorProfileSchema } from './mentors.schemas.js';
+import { findMentorSearchOptions, searchMentors } from './mentors.search.queries.js';
+import { mentorSearchSchema } from './mentors.search.schemas.js';
 import {
   createMentorSlot,
   deleteMentorSlot,
@@ -34,6 +36,11 @@ import {
   updateMentorPost,
 } from './mentors.posts.queries.js';
 import { mentorPostSchema } from './mentors.posts.schemas.js';
+import { listMentorPayouts } from './mentors.payouts.queries.js';
+
+function rejectPayoutMutation(): never {
+  throw new HttpError(403, 'forbidden', 'Only administrators can record payouts');
+}
 
 export const mentorsRouter = Router();
 
@@ -151,11 +158,44 @@ mentorsRouter.delete('/me/posts/:id', requireAuth, async (req, res) => {
   res.status(204).end();
 });
 
-// A mentor's public profile. Anyone can read it, logged in or not.
-mentorsRouter.get('/', async (_req, res) => {
+mentorsRouter
+  .route('/me/payouts')
+  .get(requireAuth, requireRole('mentor'), async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await listMentorPayouts(res.locals.user.id));
+  })
+  .all(requireAuth, rejectPayoutMutation);
+
+mentorsRouter.route('/me/payouts/:paymentId').all(requireAuth, rejectPayoutMutation);
+mentorsRouter.route('/me/payouts/:paymentId/pay').all(requireAuth, rejectPayoutMutation);
+
+// Mentor search: one page of result cards plus the total. Public, like the profile.
+mentorsRouter.get('/', async (req, res) => {
+  const criteria = parseBody(mentorSearchSchema, req.query);
   res.set('Cache-Control', 'no-store');
-  res.json({ mentors: await findPublicMentors() });
+  res.json(await searchMentors(criteria));
 });
+
+// What the search filters can offer, read from the stored mentors.
+mentorsRouter.get('/search/options', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await findMentorSearchOptions());
+});
+
+mentorsRouter
+  .route('/:id/payouts')
+  .get(requireAuth, requireRole('mentor'), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.params.id !== res.locals.user.id) {
+      throw new HttpError(403, 'forbidden', 'You cannot view another mentor’s payouts');
+    }
+    res.json(await listMentorPayouts(res.locals.user.id));
+  })
+  .all(requireAuth, rejectPayoutMutation);
+
+mentorsRouter.route('/:id/payouts/:paymentId').all(requireAuth, rejectPayoutMutation);
+
+// A mentor's public profile. Anyone can read it, logged in or not.
 
 mentorsRouter.get('/:id/posts/:postId', async (req, res) => {
   const mentorId = z.guid().safeParse(req.params.id);

@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 import { HttpError } from '../../middleware/errorHandler.js';
+import { hasRole } from '../../middleware/requireRole.js';
 import type { MentorPostInput } from './mentors.posts.schemas.js';
 
 type Queryable = Pool | PoolClient;
@@ -22,13 +23,12 @@ export type PublicMentorPostRow = MentorPostRow & {
 const POST_COLUMNS = `id, title, body, published_at AS "publishedAt", updated_at AS "updatedAt"`;
 
 async function assertMentor(db: Queryable, userId: string): Promise<void> {
+  if (!(await hasRole(userId, 'mentor', db)))
+    throw new HttpError(403, 'not_a_mentor', 'Only mentors can manage free posts');
   const { rows } = await db.query<{ onboarding_finished: boolean }>(
     'SELECT onboarding_finished FROM mentor WHERE user_id = $1',
     [userId],
   );
-  if (rows.length === 0) {
-    throw new HttpError(403, 'not_a_mentor', 'Only mentors can manage free posts');
-  }
   if (!rows[0].onboarding_finished) {
     throw new HttpError(409, 'onboarding_required', 'Complete mentor onboarding first');
   }

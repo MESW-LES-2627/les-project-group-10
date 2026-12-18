@@ -12,6 +12,7 @@ import {
   UsersRound,
   SlidersHorizontal,
   Briefcase,
+  Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
@@ -72,10 +73,15 @@ export function DashboardSidebar({ open, onNavigate }: DashboardSidebarProps) {
           { label: 'Availability slots', icon: Clock, href: '/dashboard/slots' },
           { label: 'Services & fees', icon: Briefcase, href: '/dashboard/services' },
           { label: 'Free posts', icon: FileText, href: '/dashboard/posts' },
+          { label: 'Payouts', icon: Wallet, href: '/dashboard/payouts' },
         ]
       : []),
     ...(user?.isAdmin
-      ? [{ label: 'Users', icon: UsersRound, href: '/dashboard/admin/users' }]
+      ? [
+          { label: 'Users', icon: UsersRound, href: '/dashboard/admin/users' },
+          { label: 'Payouts', icon: Briefcase, href: '/dashboard/admin/payouts' },
+          { label: 'Settings', icon: Settings, href: '/dashboard/admin/settings' },
+        ]
       : []),
   ];
 

@@ -10,6 +10,7 @@ import {
   retryBooking,
 } from './bookings.queries.js';
 import { bookingIdSchema, retryCheckoutSchema, stripeCheckoutSchema } from './bookings.schemas.js';
+import { canRetry } from './lifecycle.js';
 import { synchronizeStripePayments } from './payments.js';
 
 export const bookingsRouter = Router();
@@ -31,7 +32,7 @@ async function checkoutStatus(bookingId: string, studentId: string) {
   let secrets: Awaited<ReturnType<typeof synchronizeStripePayments>> = [];
   if (current.payment_status === 'pending') {
     try {
-      secrets = await synchronizeStripePayments({ studentId, bookingId }, true);
+      secrets = await synchronizeStripePayments({ kind: 'student', studentId, bookingId }, true);
     } catch (error) {
       if (!(error instanceof HttpError) || error.code !== 'payment_verification_unavailable') {
         throw error;
@@ -60,7 +61,7 @@ bookingsRouter.post('/checkout/stripe', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const input = parseBody(stripeCheckoutSchema, req.body);
   const studentId = res.locals.user.id;
-  await synchronizeStripePayments({ studentId, checkout: input });
+  await synchronizeStripePayments({ kind: 'checkout', checkout: input });
   const bookingId = await withTransaction((client) =>
     createPendingBooking(client, studentId, input),
   );
@@ -78,12 +79,9 @@ bookingsRouter.post('/checkout/:bookingId/retry', requireAuth, async (req, res) 
   const studentId = res.locals.user.id;
   const { attemptId } = parseBody(retryCheckoutSchema, req.body);
   const current = await requireBooking(bookingId, studentId);
-  if (
-    current.attempt_id === attemptId &&
-    current.status === 'cancelled' &&
-    (current.payment_status === 'failed' || current.payment_status === 'expired')
-  ) {
-    await synchronizeStripePayments({ studentId, bookingId, retrySlot: true });
+  const latestPayment = { id: current.attempt_id, status: current.payment_status };
+  if (canRetry(current, latestPayment, attemptId)) {
+    await synchronizeStripePayments({ kind: 'retry', studentId, bookingId });
     await withTransaction((client) => retryBooking(client, bookingId, studentId, attemptId));
   }
   res.json(await checkoutStatus(bookingId, studentId));
@@ -91,7 +89,7 @@ bookingsRouter.post('/checkout/:bookingId/retry', requireAuth, async (req, res) 
 
 bookingsRouter.get('/me', requireAuth, async (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  await synchronizeStripePayments({ studentId: res.locals.user.id });
+  await synchronizeStripePayments({ kind: 'student', studentId: res.locals.user.id });
   res.json({ bookings: await findUpcomingBookingsForStudent(res.locals.user.id) });
 });
 
@@ -101,7 +99,7 @@ bookingsRouter.get('/:bookingId', requireAuth, async (req, res) => {
   const bookingId = readBookingId(req.params.bookingId);
   const current = await requireBooking(bookingId, studentId);
   if (current.payment_status === 'pending') {
-    await synchronizeStripePayments({ studentId, bookingId });
+    await synchronizeStripePayments({ kind: 'student', studentId, bookingId });
   }
   res.json({
     booking:

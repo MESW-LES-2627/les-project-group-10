@@ -31,7 +31,7 @@ const pending = {
   amount_cents: 3150,
   reservation_expires_at: new Date('2026-01-01T12:10:00Z'),
 };
-const scope = { studentId: 'student', bookingId: 'booking' };
+const scope = { kind: 'student' as const, studentId: 'student', bookingId: 'booking' };
 const success = {
   id: 'pi_test',
   status: 'succeeded',
@@ -193,7 +193,9 @@ describe('request-time Stripe verification', () => {
       .mockRejectedValueOnce(new Error('Unavailable'))
       .mockResolvedValueOnce({ ...success, id: 'pi_other' } as never);
     try {
-      await expect(synchronizeStripePayments({ studentId: 'student' })).resolves.toHaveLength(1);
+      await expect(
+        synchronizeStripePayments({ kind: 'student', studentId: 'student' }),
+      ).resolves.toHaveLength(1);
       expect(markStripePaymentResult).toHaveBeenCalledWith('pi_other', 'succeeded');
       expect(warning).toHaveBeenCalledOnce();
     } finally {
