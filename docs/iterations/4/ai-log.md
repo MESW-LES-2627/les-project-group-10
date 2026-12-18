@@ -1,0 +1,9 @@
+# Iteration 4 AI Log
+
+## How we used AI
+
+We used AI to generate code and tests, and to help plan new features. Every AI output was reviewed twice: first by the team member developing the feature, then again in the pull request before it was merged. AI can get things wrong when it is given the wrong context, so we never accepted its output without checking it first.
+
+## Examples of AI usage and what it got wrong
+
+- **Banning users: where the ban lives.** We wanted a `ban` table so each ban keeps its reason, the admin who made it and its dates. AI pointed out that a `"user".is_banned` column already existed and asked which would be the source of truth. We proposed checking a ban through an `is_banned` function. AI made it a SQL function called with PostgreSQL's functional notation (`u.is_banned` means `is_banned(u)`) and dropped the column. Every query that wrote `u.is_banned` kept working, but the release already deployed read a bare `is_banned` in its authentication queries. Because the deploy runs migrations before it publishes the new code, that release would have failed on login and on every authenticated request during the deploy and after a rollback. A teammate caught this in the pull request review. We kept the column and added a trigger on the `ban` table that recalculates `is_banned` whenever a ban is added, lifted or deleted (`backend/db/migrations/018_ban.sql`). This specific case highlights how AI does not possess a critical atitude and will go along with whatever the user decides, without checking it end to end.
