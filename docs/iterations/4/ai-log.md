@@ -2,7 +2,7 @@
 
 ## How we used AI
 
-We used AI to generate code and tests, and to help plan new features. Every AI output was reviewed twice: first by the team member developing the feature, then again in the pull request before it was merged. AI can get things wrong when it is given the wrong context, so we never accepted its output without checking it first.
+We used AI to generate code and tests, and to help plan new features. AI also handled most of the refactoring for the code smells we identified. Every AI output was reviewed twice: first by the team member developing the feature, then again in the pull request before it was merged. AI can get things wrong when it is given the wrong context, so we never accepted its output without checking it first.
 
 ## Examples of AI usage and what it got wrong
 
