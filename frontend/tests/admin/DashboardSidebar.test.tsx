@@ -40,6 +40,10 @@ describe('dashboard sidebar by role', () => {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
     for (const label of sharedItems) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Payouts' })).toHaveAttribute(
+      'href',
+      '/dashboard/admin/payouts',
+    );
     expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute(
       'href',
       '/dashboard/admin/users',
@@ -72,6 +76,7 @@ describe('dashboard sidebar by role', () => {
       'My profile',
       'Availability slots',
       'Services & fees',
+      'Payouts',
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }

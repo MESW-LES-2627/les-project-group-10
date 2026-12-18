@@ -8,6 +8,7 @@
 - [Stripe payments](payments/stripe.md)
 - [Platform fee](pricing/platform-fee.md)
 - [Student booking and payment history](payments/student-booking-history.md)
+- [Mentor payout tracking](payments/mentor-payout-tracking.md)
 - [Mentor session history](bookings/mentor-session-history.md)
 - [Session joining details](bookings/session-joining-details.md)
 - [Mentor search](mentors/mentor-search.md)
